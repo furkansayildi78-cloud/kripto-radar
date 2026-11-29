@@ -24,7 +24,7 @@ function tickerMap(code,type,data){
  }else if(code==="OKX"){
   for(const t of data??[]){const parts=t.instId.split("-");const base=parts[0],quote=type==="futures"?"USDT":parts[1];const key=type==="futures"?canonical(base,"USDT",type):canonical(base,quote,type);const open=num(t.open24h),last=num(t.last);put(key,{price:last,change:open>0?(last/open-1)*100:0,volume:t.volCcy24h,high:t.high24h,low:t.low24h});}
  }else if(code==="KUCOIN"){
-  for(const t of data??[]){const base=type==="futures"?String(t.symbol||"").replace(/USDTM$/,""):String(t.symbol||"").split("-")[0];const quote=type==="futures"?"USDT":String(t.symbol||"").split("-")[1];put(canonical(base,quote,type),type==="futures"?{price:t.lastTradePrice??t.markPrice,change:num(t.priceChgPct)*100,volume:t.turnoverOf24h,high:t.highPrice,low:t.lowPrice}:{price:t.last,change:num(t.changeRate)*100,volume:t.volValue,high:t.high,low:t.low});}
+  for(const t of data??[]){const base=type==="futures"?String(t.symbol||"").replace(/USDTM$/,"").replace(/^XBT$/,"BTC"):String(t.symbol||"").split("-")[0];const quote=type==="futures"?"USDT":String(t.symbol||"").split("-")[1];put(canonical(base,quote,type),type==="futures"?{price:t.lastTradePrice??t.markPrice,change:num(t.priceChgPct)*100,volume:t.turnoverOf24h,high:t.highPrice,low:t.lowPrice}:{price:t.last,change:num(t.changeRate)*100,volume:t.volValue,high:t.high,low:t.low});}
  }else if(code==="GATEIO"){
   for(const t of data??[]){const raw=type==="futures"?t.contract:t.currency_pair;const [base,quote]=String(raw||"").split("_");put(canonical(base,quote,type),{price:t.last,change:t.change_percentage,volume:t.quote_volume??t.volume_24h_quote,high:t.high_24h,low:t.low_24h});}
  }
