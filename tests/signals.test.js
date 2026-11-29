@@ -7,3 +7,5 @@ test("four strategy lanes are independently scored",()=>{const candles=Array.fro
 test("flat prices yield neutral RSI",()=>assert.equal(rsi(Array(20).fill(10)),50));
 test("MACD requires enough history",()=>assert.equal(macd(Array(20).fill(1)),null));
 test("strong rising series returns valid score and indicators",()=>{const c=Array.from({length:80},(_,i)=>({close_price:10+i,volume:100+i}));const x=calculateSignal(c);assert.ok(x.score>=0&&x.score<=100);assert.ok(Number.isFinite(x.indicators.rsi))});
+
+test("signal uses latest continuous candles, not total count across gaps",()=>{const base=Array.from({length:80},(_,i)=>({candle_open_time:new Date(Date.UTC(2026,0,1,0,i*5)).toISOString(),close_price:100+i,volume:1000+i}));const broken=[...base.slice(0,50),...base.slice(60)];const x=calculateSignal(broken,"5m");assert.equal(x.ready,false);assert.equal(x.action,"VERİ BEKLENİYOR");assert.equal(x.continuousCandles,20);assert.ok(x.dataGaps>=1);});
