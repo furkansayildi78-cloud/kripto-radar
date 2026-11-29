@@ -39,7 +39,7 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  const riskDistance=price-stop,rewardRisk=(target1-price)/Math.max(1e-12,riskDistance);
  const risks=[];if(atrPct>5)risks.push("Aşırı oynaklık: pozisyon riski yüksek");else if(atrPct>2.5)risks.push("Yüksek oynaklık: küçük pozisyon düşünülmeli");if(volumeRatio!==null&&volumeRatio<.65)risks.push("Hacim zayıf; kırılım teyitsiz");if(nearResistance)risks.push("Direnç yakınında; yükselişi kovalamak riskli");if(nearSupport)risks.push("Destek bölgesinde; kapanış teyidi beklenmeli");if(rewardRisk<1.3)risks.push("İlk hedefe göre risk/getiri oranı zayıf");
  let status="BEKLE";
- if(score>=78&&trend&&macdHist>0&&volumeRatio!==null&&volumeRatio>=1&&rewardRisk>=1.3&&!nearResistance)status="ALIM FIRSATI";
+ if(score>=78&&trend&&macdHist>0&&volumeRatio!==null&&volumeRatio>=1&&rewardRisk>=1.3&&!nearResistance)status="ALIM ADAYI · TEST BEKLENİYOR";
  else if(score>=65&&trend&&rewardRisk>=1.2)status="KADEMELİ ALIM İÇİN İZLE";
  else if(score<=25&&!trend)status="SATIŞ / RİSK AZALT";
  else if(score<=38)status="SATIŞ BASKISI";
