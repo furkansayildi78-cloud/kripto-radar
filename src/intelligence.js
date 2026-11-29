@@ -9,8 +9,8 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  const continuity=latestContinuousCandles(candles,timeframe);
  const rows=continuity.candles.filter(c=>close(c)>0).sort((a,b)=>new Date(a.candle_open_time||a.open_time||0)-new Date(b.candle_open_time||b.open_time||0));
  if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:`Fiyat senaryosu için en az 30 ardışık kapanmış mum gerekli. Mevcut: ${rows.length}; zaman boşluğu: ${continuity.gapCount}.`,confidence:null,dataGaps:continuity.gapCount,continuousCandles:rows.length};
- const last=rows.at(-1),price=n(market.price)||close(last),candleClose=close(last);
- if(price<=0)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Güncel borsa fiyatı doğrulanamadı."};
+ const last=rows.at(-1),price=n(market.price),candleClose=close(last);
+ if(price<=0)return{ready:false,status:"CANLI FİYAT YOK",reason:"Güncel borsa ticker fiyatı doğrulanmadı. Geçmiş kapanış fiyatından güncel alım/satım senaryosu üretilmez."};
  const stepMs=TIMEFRAME_MS[timeframe],lastTs=Date.parse(last.candle_open_time||last.open_time||"");
  if(stepMs&&Number.isFinite(lastTs)){
   const ageMs=Date.now()-(lastTs+stepMs),maxAgeMs=stepMs*3;
