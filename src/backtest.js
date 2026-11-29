@@ -1,3 +1,4 @@
+const {largestContinuousCandles}=require("./candles");
 const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const closeOf=c=>n(c.close_price??c.close??c.c);
@@ -15,6 +16,9 @@ function resolveExit(bar,position,slippageRate=0){
 }
 function runSignalBacktest(candles=[],options={}){
  const {calculateSignal}=require("./signals");
+ const timeframe=options.timeframe||"5m";
+ const continuity=largestContinuousCandles(candles,timeframe);
+ candles=continuity.candles;
  const initialCapital=Math.max(1,n(options.initialCapital)||10000);
  const riskPct=clamp(n(options.riskPercent)||0.5,0.1,5)/100;
  const fee=clamp(n(options.feePercent) || 0.1,0,1)/100;
@@ -44,7 +48,7 @@ function runSignalBacktest(candles=[],options={}){
   position=null;updateDrawdown(equity);
  };
  for(let i=30;i<rows.length-1;i++){
-  const prefix=rows.slice(0,i+1),signal=calculateSignal(prefix),nextOpen=openOf(rows[i+1])||closeOf(rows[i+1]);
+  const prefix=rows.slice(0,i+1),signal=calculateSignal(prefix,timeframe),nextOpen=openOf(rows[i+1])||closeOf(rows[i+1]);
   if(position){
    const barrier=resolveExit(rows[i],position,slip);
    if(barrier){closePosition(barrier.rawPrice,barrier.reason,i);continue;}
@@ -75,6 +79,6 @@ function runSignalBacktest(candles=[],options={}){
  const bhEntry=firstEntry*(1+slip),bhExit=lastExit*(1-slip);
  const buyHoldReturn=((bhExit*(1-fee))/(bhEntry*(1+fee))-1)*100;
  const netReturn=(equity/initialCapital-1)*100;
- return{ready:true,mode:entryMode==="strict"?"Yalnız ALIM FIRSATI":"ALIM FIRSATI + KADEMELİ ALIM İÇİN İZLE",method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; ATR stop/hedef; aynı mumda ikisi görülürse stop önce; komisyon ve kayma dahil; yalnızca long spot simülasyonu.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
+ return{ready:true,dataGaps:continuity.gapCount,segmentsAvailable:continuity.segmentsAvailable,sampleStart:rows[0]?.candle_open_time||null,sampleEnd:rows.at(-1)?.candle_open_time||null,timeframe,mode:entryMode==="strict"?"Yalnız ALIM FIRSATI":"ALIM FIRSATI + KADEMELİ ALIM İÇİN İZLE",method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; ATR stop/hedef; aynı mumda ikisi görülürse stop önce; komisyon ve kayma dahil; yalnızca long spot simülasyonu.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
 }
 module.exports={runSignalBacktest,resolveExit};
