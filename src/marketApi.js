@@ -27,7 +27,17 @@ function tickerMap(code,type,data){
  }else if(code==="BYBIT"){
   for(const t of data??[])put(type==="futures"?canonical(t.symbol.replace(/USDT$/,""),"USDT",type):(()=>{const q=["USDT","USDC","TRY"].find(x=>t.symbol.endsWith(x))||"USDT";return canonical(t.symbol.slice(0,-q.length),q,type);})(),{price:t.lastPrice,change:num(t.price24hPcnt)*100,volume:t.turnover24h,high:t.highPrice24h,low:t.lowPrice24h});
  }else if(code==="OKX"){
-  for(const t of data??[]){const parts=t.instId.split("-");const base=parts[0],quote=type==="futures"?"USDT":parts[1];const key=type==="futures"?canonical(base,"USDT",type):canonical(base,quote,type);const open=num(t.open24h),last=num(t.last);put(key,{price:last,change:open>0?(last/open-1)*100:0,volume:t.volCcy24h,high:t.high24h,low:t.low24h});}
+  for(const t of data??[]){
+   const parts=String(t.instId||"").split("-");
+   const base=parts[0],quote=parts[1];
+   // SWAP includes both USDT- and USDC-margined contracts. The app's
+   // futures market catalogue currently contains USDT-margined contracts only.
+   if(type==="futures"&&(parts[2]!=="SWAP"||quote!=="USDT"))continue;
+   if(type==="spot"&&!["USDT","USDC","TRY"].includes(quote))continue;
+   const key=type==="futures"?canonical(base,"USDT",type):canonical(base,quote,type);
+   const open=num(t.open24h),last=num(t.last);
+   put(key,{price:last,change:open>0?(last/open-1)*100:0,volume:t.volCcy24h,high:t.high24h,low:t.low24h});
+  }
  }else if(code==="KUCOIN"){
   for(const t of data??[]){const base=type==="futures"?String(t.symbol||"").replace(/USDTM$/,"").replace(/^XBT$/,"BTC"):String(t.symbol||"").split("-")[0];const quote=type==="futures"?"USDT":String(t.symbol||"").split("-")[1];put(canonical(base,quote,type),type==="futures"?{price:t.lastTradePrice??t.markPrice,change:num(t.priceChgPct)*100,volume:t.turnoverOf24h,high:t.highPrice,low:t.lowPrice}:{price:t.last,change:num(t.changeRate)*100,volume:t.volValue,high:t.high,low:t.low});}
  }else if(code==="GATEIO"){
