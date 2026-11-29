@@ -4,12 +4,19 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const close=x=>n(x.close_price??x.close??x.c),high=x=>n(x.high_price??x.high??x.h??close(x)),low=x=>n(x.low_price??x.low??x.l??close(x)),volume=x=>n(x.quote_volume??x.volume);
 function ema(values,period){if(!values.length)return[];const k=2/(period+1),out=[values[0]];for(let i=1;i<values.length;i++)out.push(values[i]*k+out[i-1]*(1-k));return out;}
 function rsi(values,period=14){if(values.length<period+1)return null;let g=0,l=0;for(let i=values.length-period;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)g+=d;else l-=d;}return l===0?(g===0?50:100):100-100/(1+g/l);}
+const TIMEFRAME_MS={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
 function analyzeMarket(candles=[],market={},timeframe="5m"){
  const continuity=latestContinuousCandles(candles,timeframe);
  const rows=continuity.candles.filter(c=>close(c)>0).sort((a,b)=>new Date(a.candle_open_time||a.open_time||0)-new Date(b.candle_open_time||b.open_time||0));
  if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:`Fiyat senaryosu için en az 30 ardışık kapanmış mum gerekli. Mevcut: ${rows.length}; zaman boşluğu: ${continuity.gapCount}.`,confidence:null,dataGaps:continuity.gapCount,continuousCandles:rows.length};
  const last=rows.at(-1),price=n(market.price)||close(last),candleClose=close(last);
  if(price<=0)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Güncel borsa fiyatı doğrulanamadı."};
+ const stepMs=TIMEFRAME_MS[timeframe],lastTs=Date.parse(last.candle_open_time||last.open_time||"");
+ if(stepMs&&Number.isFinite(lastTs)){
+  const ageMs=Date.now()-(lastTs+stepMs),maxAgeMs=stepMs*3;
+  if(ageMs>maxAgeMs)return{ready:false,status:"ESKİ VERİ",reason:`Son kapanmış ${timeframe} mumu ${Math.floor(ageMs/60000)} dakika eski. En fazla 3 mum gecikmesine izin veriliyor; güncel teyit gelmeden sinyal üretilmez.`,price,candleClose,ageMinutes:Math.floor(ageMs/60000),confidence:null,dataGaps:continuity.gapCount};
+  if(ageMs< -stepMs*2)return{ready:false,status:"ZAMAN DAMGASI HATASI",reason:"Mum zamanı cihaz saatinden belirgin biçimde ileride; analiz durduruldu.",price,candleClose,confidence:null};
+ }
  const priceGap=Math.abs(candleClose-price)/price;
  if(candleClose<=0||priceGap>.12)return{ready:false,status:"VERİ EŞLEŞME HATASI",reason:`Canlı fiyat ile son kapanmış mum uyuşmuyor; aradaki fark %${(priceGap*100).toFixed(2)}. Yanlış hedef/stop üretmemek için analiz durduruldu.`,confidence:null,price,candleClose,priceGap,source:"Canlı ticker + kapanmış mum kontrolü"};
  const closes=rows.map(close),fast=ema(closes,9),slow=ema(closes,21),r=rsi(closes),trend=fast.at(-1)>slow.at(-1),momentum=(closes.at(-1)/closes.at(-4)-1)*100;
