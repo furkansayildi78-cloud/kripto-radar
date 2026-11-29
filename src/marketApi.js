@@ -1,3 +1,4 @@
+const {calculateOrderBook}=require("./orderbook");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
 const PAGE=1000;
@@ -88,6 +89,38 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  // Rows without verified prices remain explicitly marked VERİ YOK; never invent prices or signals.
  return rows;
 }
+async function loadOrderBook(market){
+ if(!market?.base_asset||!market?.quote_asset)throw new Error("Emir defteri için market kimliği eksik.");
+ if(market.market_type!=="spot")return{ready:false,reason:"Vadeli kontrat miktarları borsalar arasında farklı sözleşme çarpanları kullanır. Normalize edilmeden emir derinliği karşılaştırması gösterilmiyor."};
+ const base=String(market.base_asset).toUpperCase(),quote=String(market.quote_asset).toUpperCase();
+ const exchange=market.exchangeCode;
+ let raw;
+ if(exchange==="BINANCE"){
+  raw=await json("https://api.binance.com/api/v3/depth?symbol="+base+quote+"&limit=20");
+ }else if(exchange==="BINANCE_TR"){
+  raw=await json("https://api.binance.me/api/v3/depth?symbol="+base+quote+"&limit=20");
+  if(raw?.data)raw=raw.data;
+ }else if(exchange==="BYBIT"){
+  const x=await json("https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+base+quote+"&limit=50");
+  if(x.retCode!==0)throw new Error("Bybit order book: "+x.retMsg);
+  raw=x.result;
+ }else if(exchange==="OKX"){
+  const x=await json("https://www.okx.com/api/v5/market/books?instId="+base+"-"+quote+"&sz=20");
+  if(x.code!=="0")throw new Error("OKX order book: "+x.msg);
+  raw=x.data?.[0];
+ }else if(exchange==="KUCOIN"){
+  const x=await json("https://api.kucoin.com/api/v1/market/orderbook/level2_20?symbol="+base+"-"+quote);
+  if(x.code!=="200000")throw new Error("KuCoin order book: "+x.msg);
+  raw=x.data;
+ }else if(exchange==="GATEIO"){
+  raw=await json("https://api.gateio.ws/api/v4/spot/order_book?currency_pair="+base+"_"+quote+"&limit=20");
+ }else{
+  return{ready:false,reason:"Bu borsa için spot emir defteri bağlantısı henüz desteklenmiyor."};
+ }
+ const bids=raw?.bids??raw?.b??[],asks=raw?.asks??raw?.a??[];
+ const timestamp=Number(raw?.timestamp??raw?.time??raw?.ts??Date.now());
+ return calculateOrderBook(bids,asks,timestamp>1e12?timestamp:Date.now());
+}
 async function loadCandles(market,timeframe="5m",limit=500){
  if(!market?.id)throw new Error("Grafik için market ID bilgisi eksik.");
  const supported=["1m","5m","10m","15m","1h","4h","1d"];
@@ -96,4 +129,4 @@ async function loadCandles(market,timeframe="5m",limit=500){
  try{const response=await fetch(`${BASE}/functions/v1/market-candles-query`,{method:"POST",headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({market_id:Number(market.id),timeframe,limit:Math.max(1,Math.min(1000,limit))}),signal:controller.signal});const text=await response.text();let rows;try{rows=text?JSON.parse(text):[];}catch{throw new Error("Mum servisi geçersiz yanıt döndürdü.");}if(!response.ok){const message=rows?.error||text.slice(0,200);throw new Error(`Mum servisi HTTP ${response.status}: ${message}`);}if(!Array.isArray(rows))throw new Error("Mum servisi dizi biçiminde veri döndürmedi.");return rows;}finally{clearTimeout(timer);}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,sameTickerSnapshot};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,sameTickerSnapshot};
