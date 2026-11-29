@@ -5,7 +5,8 @@ function uniqueCoins(list=[]){
   const base=String(item.base_asset||"").trim().toUpperCase();
   const quote=String(item.quote_asset||"").trim().toUpperCase();
   if(!base||!quote)continue;
-  const key=base+"|"+quote;
+  const type=String(item.market_type||"").trim().toLowerCase();
+  const key=base+"|"+quote+"|"+type;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(item);
  }
