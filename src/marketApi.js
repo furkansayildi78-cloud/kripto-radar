@@ -9,9 +9,13 @@ async function rest(path,signal){
  try{return t?JSON.parse(t):[]}catch{throw new Error("Supabase geçersiz JSON döndürdü.");}
 }
 async function json(url){
- const r=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
- const t=await r.text();if(!r.ok)throw new Error(`HTTP ${r.status}: ${t.slice(0,160)}`);
- try{return t?JSON.parse(t):[]}catch{throw new Error("Borsa geçersiz JSON döndürdü: "+url);}
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const r=await fetch(url,{headers:{Accept:"application/json"},signal:controller.signal});
+  const t=await r.text();if(!r.ok)throw new Error(`HTTP ${r.status}: ${t.slice(0,160)}`);
+  try{return t?JSON.parse(t):[]}catch{throw new Error("Borsa geçersiz JSON döndürdü: "+url);}
+ }finally{clearTimeout(timer);}
 }
 const num=v=>Number.isFinite(Number(v))?Number(v):0;
 const canonical=(base,quote,type)=>type==="futures"?`${base}/USDT:USDT`:`${base}/${quote}`;
