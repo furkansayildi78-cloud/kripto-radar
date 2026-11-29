@@ -5,9 +5,12 @@ const closeOf=c=>n(c.close_price??c.close??c.c);
 const ema=(values,period)=>{if(!values.length)return[];const k=2/(period+1),out=[n(values[0])];for(let i=1;i<values.length;i++)out.push(n(values[i])*k+out[i-1]*(1-k));return out;};
 function rsi(values,period=14){if(values.length<period+1)return null;let gains=0,losses=0;for(let i=values.length-period;i<values.length;i++){const d=n(values[i])-n(values[i-1]);if(d>0)gains+=d;else losses-=d;}if(losses===0)return gains===0?50:100;return 100-100/(1+gains/losses);}
 function macd(values){if(values.length<35)return null;const fast=ema(values,12),slow=ema(values,26),line=values.map((_,i)=>fast[i]-slow[i]),signal=ema(line.slice(-9),9);return{line:line.at(-1),signal:signal.at(-1),histogram:line.at(-1)-signal.at(-1)};}
-function calculateSignal(candles=[],timeframe="5m"){
+function calculateSignal(candles=[],timeframe="5m",options={}){
  const continuity=latestContinuousCandles(candles,timeframe);
  const valid=continuity.candles.filter(c=>closeOf(c)>0),closes=valid.map(closeOf);
+ const latestTime=valid.at(-1)?.candle_open_time||valid.at(-1)?.open_time;
+ const timeframeMs=require("./candles").STEPS[timeframe];
+ if(!options.historical&&latestTime&&timeframeMs){const age=Date.now()-(Date.parse(latestTime)+timeframeMs);if(age>timeframeMs*3)return{action:"ESKİ VERİ",score:null,risk:"—",reasons:[`Son kapanmış mum ${Math.floor(age/60000)} dakika eski; güncel teknik sinyal üretilmedi.`],indicators:{},ready:false,dataGaps:continuity.gapCount,continuousCandles:closes.length};if(age< -timeframeMs*2)return{action:"ZAMAN DAMGASI HATASI",score:null,risk:"—",reasons:["Mum zamanı ileri tarihli."],indicators:{},ready:false};}
  if(closes.length<30)return{action:"VERİ BEKLENİYOR",score:null,risk:"—",reasons:[`En az 30 ardışık kapanmış mum gerekli; mevcut: ${closes.length}. Zaman boşluğu: ${continuity.gapCount}.`],indicators:{},ready:false,dataGaps:continuity.gapCount,continuousCandles:closes.length};
  const f=ema(closes,9),s=ema(closes,21),r=rsi(closes),m=macd(closes),last=closes.at(-1),prev=closes.at(-2);
  const trend=f.at(-1)>s.at(-1),trendStrength=(f.at(-1)-s.at(-1))/last*100;
