@@ -68,8 +68,12 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  for(const x of chosen){const code=x.exchanges?.code,type=x.market_type;if(!code)continue;const key=code+"|"+type;if(!groups.has(key))groups.set(key,{code,type});}
  const prices=new Map(),sources=[],errors=[];
  await Promise.all([...groups.values()].map(async g=>{try{const m=await fetchExchange(g.code,g.type);for(const [k,v] of m)prices.set(g.code+"|"+g.type+"|"+k,v);sources.push(g.code+" "+g.type);}catch(e){errors.push({exchange:g.code,marketType:g.type,error:e.message});}}));
+ const identicalSources=new Set();
+ const grouped=new Map();
+ for(const x of chosen){const code=x.exchanges?.code||"?";const key=x.market_type+"|"+x.base_asset+"|"+x.quote_asset;const pd=prices.get(code+"|"+x.market_type+"|"+canonical(x.base_asset,x.quote_asset,x.market_type));if(!pd)continue;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push({code,pd});}
+ for(const [key,items] of grouped){if(items.length<2)continue;for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h)identicalSources.add(key+"|"+a.code);}}
  const needle=search.trim().toLowerCase();
- const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const priceData=prices.get(code+"|"+x.market_type+"|"+key)||null;return {...x,priceData,exchangeCode:code,dataSource:priceData?.source||null};});
+ const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const raw=prices.get(code+"|"+x.market_type+"|"+key)||null;const duplicate=identicalSources.has(x.market_type+"|"+x.base_asset+"|"+x.quote_asset+"|"+code);const priceData=duplicate?null:raw;return {...x,priceData,dataQuality:duplicate?"ŞÜPHELİ · başka borsa verisiyle birebir aynı":priceData?"BORSA API":"VERİ YOK",exchangeCode:code,dataSource:priceData?.source||null};});
  const valid=rows.filter(x=>x.priceData?.price>0).length;
  const now=new Date().toISOString();
  lastLiveHealth={lastUpdated:now,ageMinutes:0,isLive:valid>0&&errors.length===0&&valid===rows.length,isPartial:valid>0&&(errors.length>0||valid<rows.length),sources:[...new Set(sources)],errors,liveMarkets:valid,requestedMarkets:rows.length};
