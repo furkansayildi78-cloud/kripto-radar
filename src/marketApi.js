@@ -1,3 +1,4 @@
+const {normalizeExternalFactors}=require("./externalFactors");
 const {calculateOrderBook}=require("./orderbook");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
@@ -128,5 +129,27 @@ async function loadCandles(market,timeframe="5m",limit=500){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
  try{const response=await fetch(`${BASE}/functions/v1/market-candles-query`,{method:"POST",headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({market_id:Number(market.id),timeframe,limit:Math.max(1,Math.min(1000,limit))}),signal:controller.signal});const text=await response.text();let rows;try{rows=text?JSON.parse(text):[];}catch{throw new Error("Mum servisi geçersiz yanıt döndürdü.");}if(!response.ok){const message=rows?.error||text.slice(0,200);throw new Error(`Mum servisi HTTP ${response.status}: ${message}`);}if(!Array.isArray(rows))throw new Error("Mum servisi dizi biçiminde veri döndürmedi.");return rows;}finally{clearTimeout(timer);}
 }
+let externalCache={at:0,value:null},externalFlight=null;
+async function loadGlobalContext(){
+ if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
+ if(externalFlight)return externalFlight;
+ externalFlight=(async()=>{
+  const [globalResult,fngResult]=await Promise.allSettled([
+   json("https://api.coinpaprika.com/v1/global"),
+   json("https://api.alternative.me/fng/?limit=1")
+  ]);
+  const globalPayload=globalResult.status==="fulfilled"?globalResult.value:null;
+  const fngPayload=fngResult.status==="fulfilled"?fngResult.value:null;
+  const value=normalizeExternalFactors(globalPayload,fngPayload,new Date().toISOString());
+  value.errors=[];
+  if(globalResult.status==="rejected")value.errors.push({source:"CoinPaprika",error:String(globalResult.reason?.message||globalResult.reason)});
+  if(fngResult.status==="rejected")value.errors.push({source:"Alternative.me",error:String(fngResult.reason?.message||fngResult.reason)});
+  if(!value.ready&&value.errors.length)value.error="Dış piyasa bağlamı kaynaklarından veri alınamadı.";
+  externalCache={at:Date.now(),value};
+  return value;
+ })();
+ try{return await externalFlight;}finally{externalFlight=null;}
+}
+
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,sameTickerSnapshot};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,sameTickerSnapshot};
