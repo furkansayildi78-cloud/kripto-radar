@@ -80,7 +80,8 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  const valid=rows.filter(x=>x.priceData?.price>0).length;
  const now=new Date().toISOString();
  lastLiveHealth={lastUpdated:now,ageMinutes:0,isLive:valid>0&&errors.length===0&&valid===rows.length,isPartial:valid>0&&(errors.length>0||valid<rows.length),sources:[...new Set(sources)],errors,liveMarkets:valid,requestedMarkets:rows.length};
- if(valid===0)throw new Error("Resmî borsa API'lerinden canlı fiyat alınamadı. Önbellekteki eski fiyatlar gösterilmedi. "+errors.map(e=>e.exchange+": "+e.error).join(" | "));
+ // Keep the market catalogue available during exchange API outages.
+ // Rows without verified prices remain explicitly marked VERİ YOK; never invent prices or signals.
  return rows;
 }
 async function loadCandles(market,timeframe="5m",limit=500){
