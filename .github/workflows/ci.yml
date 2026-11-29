@@ -22,15 +22,15 @@ jobs:
       - run: npm run bundle:android
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
-      - name: Build installable debug APK
+      - name: Build standalone Android release APK
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: kripto-radar-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: kripto-radar-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
