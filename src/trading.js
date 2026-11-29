@@ -18,5 +18,5 @@ function summarizePortfolio(trades=[],markets=[]){
  const items=[...holdings.values()].map(h=>{const candidates=markets.filter(m=>(m.symbol===h.symbol||m.base_asset+"/"+m.quote_asset===h.symbol)&&n(m.priceData?.price)>0);const market=candidates.sort((a,b)=>n(b.priceData?.volume_24h)-n(a.priceData?.volume_24h))[0];const price=n(market?.priceData?.price);const value=h.quantity*price;return{...h,averageCost:h.quantity?h.cost/h.quantity:0,currentPrice:price,currentValue:value,unrealized:value-h.cost,marketFound:price>0};});
  return{items,realized,unrealized:items.reduce((a,x)=>a+x.unrealized,0),fees,totalValue:items.reduce((a,x)=>a+x.currentValue,0)};
 }
-function crossedAlert(alert,price){const p=n(price),target=n(alert.target);if(p<=0||target<=0)return false;return alert.direction==="ABOVE"?p>=target:p<=target;}
+function crossedAlert(alert,price,previousPrice=alert.lastPrice){const p=n(price),prev=n(previousPrice),target=n(alert.target);if(p<=0||prev<=0||target<=0)return false;return alert.direction==="ABOVE"?(prev<target&&p>=target):(prev>target&&p<=target);}
 module.exports={makeTradePlan,summarizePortfolio,crossedAlert};
