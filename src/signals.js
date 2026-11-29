@@ -19,7 +19,8 @@ function calculateSignal(candles=[]){
  let score=50+(trend?14:-14)+(momentum>0.15?7:momentum<-.15?-7:0)+(r<=35?8:r>=75?-12:r>=55?5:r<45?-5:0)+(m?(macdBull?9:-9):0)+(volumeRatio===null?0:volumeRatio>=1.5?10:volumeRatio>=1?5:volumeRatio<.65?-7:0)+(nearSupport?5:0)-(nearResistance?7:0);
  score=clamp(Math.round(score),0,100);
  const risk=atrPct>=5?"ÇOK YÜKSEK":atrPct>=2.5?"YÜKSEK":atrPct>=1?"ORTA":"DÜŞÜK";
- let action=score>=78&&trend&&macdBull&&volumeRatio!==null&&volumeRatio>=1?"ALIM FIRSATI";
+ let action;
+ if(score>=78&&trend&&macdBull&&volumeRatio!==null&&volumeRatio>=1)action="ALIM FIRSATI";
  else if(score>=65&&trend)action="KADEMELİ ALIM İÇİN İZLE";
  else if(score<=25&&!trend)action="SATIŞ / RİSK AZALT";
  else if(score<=38)action="SATIŞ BASKISI";
