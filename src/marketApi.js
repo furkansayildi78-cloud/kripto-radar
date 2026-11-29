@@ -6,7 +6,8 @@ let catalogCache=new Map();
 let lastLiveHealth={lastUpdated:null,ageMinutes:null,isLive:false,sources:[],errors:[]};
 async function rest(path,signal){
  if(!BASE||!KEY)throw new Error("Supabase ayarları eksik: EXPO_PUBLIC_SUPABASE_URL ve EXPO_PUBLIC_SUPABASE_ANON_KEY.");
- const r=await fetch(`${BASE}/rest/v1/${path}`,{headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,Accept:"application/json"},signal});
+ const controller=signal?null:new AbortController();const timer=controller?setTimeout(()=>controller.abort(),10000):null;
+ let r;try{r=await fetch(`${BASE}/rest/v1/${path}`,{headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,Accept:"application/json"},signal:signal||controller.signal});}finally{if(timer)clearTimeout(timer);}
  const t=await r.text();if(!r.ok)throw new Error(`Supabase HTTP ${r.status}: ${t.slice(0,240)}`);
  try{return t?JSON.parse(t):[]}catch{throw new Error("Supabase geçersiz JSON döndürdü.");}
 }
@@ -59,13 +60,16 @@ async function fetchExchange(code,type){
  return tickerMap(code,type,data);
 }
 function sameTickerSnapshot(a,b){return a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h;}
+async function fetchCatalog({limit,marketType,quote}){
+ const cacheKey=[limit,marketType,quote].join("|"),now=Date.now(),cached=catalogCache.get(cacheKey);
+ if(cached&&now-cached.at<CATALOG_TTL)return cached.rows;
+ if(catalogInFlight.has(cacheKey))return catalogInFlight.get(cacheKey);
+ const task=(async()=>{const out=[];for(let offset=0;offset<limit;offset+=PAGE){const q=new URLSearchParams({select:"id,symbol,base_asset,quote_asset,market_type,is_active,exchanges(code,name)",is_active:"eq.true",order:"base_asset.asc",limit:String(Math.min(PAGE,limit-offset)),offset:String(offset)});if(marketType!=="Tümü")q.set("market_type",`eq.${marketType}`);if(quote!=="Tümü")q.set("quote_asset",`eq.${quote}`);const batch=await rest(`markets?${q}`);out.push(...batch);if(batch.length<PAGE)break;}if(out.length===0)throw new Error("Supabase market kataloğu boş döndü. Bağlantı ve REST tablo erişimi kontrol edilmeli.");catalogCache.set(cacheKey,{at:Date.now(),rows:out});return out;})();
+ catalogInFlight.set(cacheKey,task);try{return await task;}finally{catalogInFlight.delete(cacheKey);}
+}
+let catalogInFlight=new Map();
 async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quote="Tümü",search=""}={}){
- const out=[];for(let offset=0;offset<limit;offset+=PAGE){
-  const q=new URLSearchParams({select:"id,symbol,base_asset,quote_asset,market_type,is_active,exchanges(code,name)",is_active:"eq.true",order:"base_asset.asc",limit:String(Math.min(PAGE,limit-offset)),offset:String(offset)});
-  if(marketType!=="Tümü")q.set("market_type",`eq.${marketType}`);
-  if(quote!=="Tümü")q.set("quote_asset",`eq.${quote}`);
-  const batch=await rest(`markets?${q}`);out.push(...batch);if(batch.length<PAGE)break;
- }
+ const out=await fetchCatalog({limit,marketType,quote});
  const chosen=out.filter(x=>(exchange==="Tümü"||x.exchanges?.code===exchange));
  const groups=new Map();
  for(const x of chosen){const code=x.exchanges?.code,type=x.market_type;if(!code)continue;const key=code+"|"+type;if(!groups.has(key))groups.set(key,{code,type});}
@@ -88,16 +92,8 @@ async function loadCandles(market,timeframe="5m",limit=500){
  if(!market?.id)throw new Error("Grafik için market ID bilgisi eksik.");
  const supported=["1m","5m","10m","15m","1h","4h","1d"];
  if(!supported.includes(timeframe))throw new Error("Desteklenmeyen zaman aralığı: "+timeframe);
- const q=new URLSearchParams({
-  select:"market_id,timeframe,candle_open_time,open_price,high_price,low_price,close_price,volume,quote_volume,trade_count,source,is_closed",
-  market_id:"eq."+market.id,
-  timeframe:"eq."+timeframe,
-  is_closed:"eq.true",
-  order:"candle_open_time.desc",
-  limit:String(Math.max(1,Math.min(1000,limit)))
- });
- const rows=await rest("market_candles_multi_tf?"+q.toString());
- return rows.reverse();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+ try{const response=await fetch(`${BASE}/functions/v1/market-candles-query`,{method:"POST",headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({market_id:Number(market.id),timeframe,limit:Math.max(1,Math.min(1000,limit))}),signal:controller.signal});const text=await response.text();let rows;try{rows=text?JSON.parse(text):[];}catch{throw new Error("Mum servisi geçersiz yanıt döndürdü.");}if(!response.ok){const message=rows?.error||text.slice(0,200);throw new Error(`Mum servisi HTTP ${response.status}: ${message}`);}if(!Array.isArray(rows))throw new Error("Mum servisi dizi biçiminde veri döndürmedi.");return rows;}finally{clearTimeout(timer);}
 }
 async function loadHealth(){return lastLiveHealth;}
 module.exports={loadMarkets,loadCandles,loadHealth,sameTickerSnapshot};
