@@ -35,7 +35,7 @@ function runSignalBacktest(candles=[],options={}){
  if(rows.length<100)return{ready:false,reason:`Gerçekçi sinyal testi için en az 100 kapanmış mum gerekli. Mevcut: ${rows.length}.`,trades:0,winRate:null,netReturn:null,maxDrawdown:null,profitFactor:null};
  let equity=initialCapital,peak=initialCapital,maxDrawdown=0,position=null;
  const trades=[];let buySignals=0,sellSignals=0,skippedSignals=0;
- const entryAllowed=action=>action==="ALIM FIRSATI"||(entryMode==="watch"&&action==="KADEMELİ ALIM İÇİN İZLE");
+ const entryAllowed=action=>action==="ALIM ADAYI · TEST BEKLENİYOR"||action==="ALIM FIRSATI"||(entryMode==="watch"&&action==="KADEMELİ ALIM İÇİN İZLE");
  const isSell=action=>action==="SATIŞ / RİSK AZALT"||action==="SATIŞ BASKISI";
  const updateDrawdown=mark=>{peak=Math.max(peak,mark);if(peak>0)maxDrawdown=Math.max(maxDrawdown,(peak-mark)/peak);};
  const closePosition=(rawExit,reason,index)=>{
@@ -79,6 +79,6 @@ function runSignalBacktest(candles=[],options={}){
  const bhEntry=firstEntry*(1+slip),bhExit=lastExit*(1-slip);
  const buyHoldReturn=((bhExit*(1-fee))/(bhEntry*(1+fee))-1)*100;
  const netReturn=(equity/initialCapital-1)*100;
- return{ready:true,dataGaps:continuity.gapCount,segmentsAvailable:continuity.segmentsAvailable,sampleStart:rows[0]?.candle_open_time||null,sampleEnd:rows.at(-1)?.candle_open_time||null,timeframe,mode:entryMode==="strict"?"Yalnız ALIM FIRSATI":"ALIM FIRSATI + KADEMELİ ALIM İÇİN İZLE",method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; ATR stop/hedef; aynı mumda ikisi görülürse stop önce; komisyon ve kayma dahil; yalnızca long spot simülasyonu.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
+ return{ready:true,dataGaps:continuity.gapCount,segmentsAvailable:continuity.segmentsAvailable,sampleStart:rows[0]?.candle_open_time||null,sampleEnd:rows.at(-1)?.candle_open_time||null,timeframe,mode:entryMode==="strict"?"Yalnız güçlü ALIM ADAYI":"ALIM FIRSATI + KADEMELİ ALIM İÇİN İZLE",method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; ATR stop/hedef; aynı mumda ikisi görülürse stop önce; komisyon ve kayma dahil; yalnızca long spot simülasyonu.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
 }
 module.exports={runSignalBacktest,resolveExit};
