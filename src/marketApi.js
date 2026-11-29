@@ -56,6 +56,7 @@ async function fetchExchange(code,type){
  else throw new Error("Desteklenmeyen borsa: "+code);
  return tickerMap(code,type,data);
 }
+function sameTickerSnapshot(a,b){return a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h;}
 async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quote="Tümü",search=""}={}){
  const out=[];for(let offset=0;offset<limit;offset+=PAGE){
   const q=new URLSearchParams({select:"id,symbol,base_asset,quote_asset,market_type,is_active,exchanges(code,name)",is_active:"eq.true",order:"base_asset.asc",limit:String(Math.min(PAGE,limit-offset)),offset:String(offset)});
@@ -71,7 +72,7 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  const identicalSources=new Set();
  const grouped=new Map();
  for(const x of chosen){const code=x.exchanges?.code||"?";const key=x.market_type+"|"+x.base_asset+"|"+x.quote_asset;const pd=prices.get(code+"|"+x.market_type+"|"+canonical(x.base_asset,x.quote_asset,x.market_type));if(!pd)continue;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push({code,pd});}
- for(const [key,items] of grouped){if(items.length<2)continue;for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h){identicalSources.add(key+"|"+a.code);identicalSources.add(key+"|"+b.code);}}}
+ for(const [key,items] of grouped){if(items.length<2)continue;for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(sameTickerSnapshot(a,b)){identicalSources.add(key+"|"+a.code);identicalSources.add(key+"|"+b.code);}}}
  const needle=search.trim().toLowerCase();
  const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const raw=prices.get(code+"|"+x.market_type+"|"+key)||null;const duplicate=identicalSources.has(x.market_type+"|"+x.base_asset+"|"+x.quote_asset+"|"+code);const priceData=duplicate?null:raw;return {...x,priceData,dataQuality:duplicate?"ŞÜPHELİ · başka borsa verisiyle birebir aynı":priceData?"BORSA API":"VERİ YOK",exchangeCode:code,dataSource:priceData?.source||null};});
  const valid=rows.filter(x=>x.priceData?.price>0).length;
@@ -96,4 +97,4 @@ async function loadCandles(market,timeframe="5m",limit=250){
  return rows.reverse();
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth};
+module.exports={loadMarkets,loadCandles,loadHealth,sameTickerSnapshot};
