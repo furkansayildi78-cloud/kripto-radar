@@ -61,12 +61,43 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  if(valid===0)throw new Error("Resmî borsa API'lerinden canlı fiyat alınamadı. Önbellekteki eski fiyatlar gösterilmedi. "+errors.map(e=>e.exchange+": "+e.error).join(" | "));
  return rows;
 }
-async function loadCandles(id,timeframe="5m",limit=250){
- const aggregate10=timeframe==="10m",sourceTf=aggregate10?"5m":timeframe,fetchLimit=aggregate10?Math.min(1000,limit*2+2):limit;
- const q=new URLSearchParams({select:"candle_open_time,open_price,high_price,low_price,close_price,volume",market_id:`eq.${id}`,timeframe:`eq.${sourceTf}`,is_closed:"eq.true",order:"candle_open_time.desc",limit:String(fetchLimit)});
- let rows=(await rest(`market_candles_real?${q}`)).reverse();
- if(aggregate10){const groups=new Map();for(const c of rows){const ms=new Date(c.candle_open_time).getTime(),bucket=Math.floor(ms/600000)*600000,k=String(bucket),g=groups.get(k);if(!g)groups.set(k,{candle_open_time:new Date(bucket).toISOString(),open_price:c.open_price,high_price:c.high_price,low_price:c.low_price,close_price:c.close_price,volume:num(c.volume),_count:1});else{g.high_price=Math.max(num(g.high_price),num(c.high_price));g.low_price=Math.min(num(g.low_price),num(c.low_price));g.close_price=c.close_price;g.volume+=num(c.volume);g._count++;}}rows=[...groups.values()].filter(x=>x._count===2).map(({_count,...x})=>x);}
- return rows.slice(-limit);
+async function loadCandles(market,timeframe="5m",limit=250){
+ if(!market||typeof market!=="object")throw new Error("Grafik için market bilgisi eksik.");
+ const ex=String(market.exchangeCode||"").toUpperCase(),type=String(market.market_type||"spot").toLowerCase(),base=String(market.base_asset||"").toUpperCase(),quote=String(market.quote_asset||"USDT").toUpperCase();
+ const tf=timeframe==="10m"?"5m":timeframe,ms=({"1m":60000,"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000})[tf];
+ if(!ex||!base||!ms)throw new Error("Borsa, coin veya zaman aralığı eksik.");
+ const now=Date.now(),from=now-limit*ms-ms*3,sym=(base+quote).replace(/[^A-Z0-9]/g,""),okx=type==="futures"?base+"-"+quote+"-SWAP":base+"-"+quote,kuBase=base==="BTC"?"XBT":base,ku=type==="futures"?kuBase+quote+"M":kuBase+"-"+quote,gate=base+"_"+quote;
+ const parse=(raw,map)=>raw.map(map).filter(c=>c&&c.t>0&&c.o>0&&c.h>0&&c.l>0&&c.c>0&&c.close<=now).sort((x,y)=>x.t-y.t);
+ let rows=[];
+ if(ex==="BINANCE"||ex==="BINANCE_TR"){
+  const host=ex==="BINANCE_TR"?"https://api.binance.me":type==="futures"?"https://fapi.binance.com":"https://api.binance.com",path=type==="futures"?"/fapi/v1/klines":ex==="BINANCE_TR"?"/api/v1/klines":"/api/v3/klines";
+  const raw=await json(urlWith(host+path,{symbol:sym,interval:tf,startTime:String(from),limit:String(Math.min(1000,limit+5))}));
+  rows=parse(raw,c=>({t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],close:+c[6]+1}));
+ }else if(ex==="BYBIT"){
+  const iv=({"1m":"1","5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"})[tf],x=await json(urlWith("https://api.bybit.com/v5/market/kline",{category:type==="spot"?"spot":"linear",symbol:sym,interval:iv,start:String(from),end:String(now),limit:String(Math.min(1000,limit+5))}));
+  if(x.retCode!==0)throw new Error("Bybit: "+x.retMsg);
+  rows=parse(x.result?.list??[],c=>({t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],close:+c[0]+ms}));
+ }else if(ex==="OKX"){
+  const bar=({"1m":"1m","5m":"5m","15m":"15m","1h":"1H","4h":"4H","1d":"1D"})[tf],x=await json(urlWith("https://www.okx.com/api/v5/market/candles",{instId:okx,bar,limit:String(Math.min(300,limit+5))}));
+  if(x.code!=="0")throw new Error("OKX: "+x.msg);
+  rows=parse(x.data??[],c=>({t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],close:+c[0]+ms}));
+ }else if(ex==="KUCOIN"&&type==="spot"){
+  const kt=({"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day"})[tf],x=await json(urlWith("https://api.kucoin.com/api/v1/market/candles",{symbol:ku,type:kt,startAt:String(Math.floor(from/1000)),endAt:String(Math.floor(now/1000))}));
+  if(x.code!=="200000")throw new Error("KuCoin: "+x.msg);
+  rows=parse(x.data??[],c=>({t:+c[0]*1000,o:+c[1],c:+c[2],h:+c[3],l:+c[4],v:+c[5],close:(+c[0])*1000+ms}));
+ }else if(ex==="KUCOIN"&&type==="futures"){
+  const gran=({"1m":"1","5m":"5","15m":"15","1h":"60","4h":"240","1d":"1440"})[tf],x=await json(urlWith("https://api-futures.kucoin.com/api/v1/kline/query",{symbol:ku,granularity:gran,from:String(from),to:String(now)}));
+  if(x.code!=="200000")throw new Error("KuCoin Futures: "+x.msg);
+  rows=parse(x.data??[],c=>({t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],close:+c[0]+ms}));
+ }else if(ex==="GATEIO"&&type==="spot"){
+  const raw=await json(urlWith("https://api.gateio.ws/api/v4/spot/candlesticks",{currency_pair:gate,interval:tf,from:String(Math.floor(from/1000)),to:String(Math.floor(now/1000)),limit:String(Math.min(1000,limit+5))}));
+  rows=parse(raw,c=>({t:+c[0]*1000,v:+c[1],c:+c[2],h:+c[3],l:+c[4],o:+c[5],close:(+c[0])*1000+ms}));
+ }else if(ex==="GATEIO"&&type==="futures"){
+  const raw=await json(urlWith("https://api.gateio.ws/api/v4/futures/usdt/candlesticks",{contract:gate,interval:tf,from:String(Math.floor(from/1000)),to:String(Math.floor(now/1000)),limit:String(Math.min(1000,limit+5))}));
+  rows=parse(raw,c=>({t:+c.t*1000,o:+c.o,h:+c.h,l:+c.l,c:+c.c,v:+c.v,close:+c.t*1000+ms}));
+ }else throw new Error("Desteklenmeyen mum kaynağı: "+ex+"/"+type);
+ if(timeframe==="10m"){const groups=new Map();for(const c of rows){const t=Math.floor(c.t/600000)*600000,k=String(t),g=groups.get(k);if(!g)groups.set(k,{t,o:c.o,h:c.h,l:c.l,c:c.c,v:num(c.v),close:t+600000,n:1});else{g.h=Math.max(g.h,c.h);g.l=Math.min(g.l,c.l);g.c=c.c;g.v+=num(c.v);g.n++;}}rows=[...groups.values()].filter(x=>x.n===2).map(({n,...x})=>x);}
+ return rows.slice(-limit).map(c=>({...c,candle_open_time:new Date(c.t).toISOString(),open_price:c.o,high_price:c.h,low_price:c.l,close_price:c.c,volume:c.v}));
 }
 async function loadHealth(){return lastLiveHealth;}
 module.exports={loadMarkets,loadCandles,loadHealth};
