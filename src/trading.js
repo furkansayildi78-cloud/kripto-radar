@@ -9,7 +9,7 @@ function makeTradePlan({entry,side="LONG",riskPercent=2,reward1=2,reward2=3,capi
 }
 function summarizePortfolio(trades=[],markets=[]){
  const holdings=new Map();let realized=0,fees=0;
- for(const t of trades){const key=t.symbol;const h=holdings.get(key)||{symbol:key,quantity:0,cost:0,realized:0,fees:0};
+ for(const t of [...trades].sort((a,b)=>new Date(a.executedAt||0)-new Date(b.executedAt||0))){const key=t.symbol;const h=holdings.get(key)||{symbol:key,quantity:0,cost:0,realized:0,fees:0};
   const q=n(t.quantity),p=n(t.price),fee=n(t.fee);fees+=fee;h.fees+=fee;
   if(t.type==="BUY"){h.cost+=q*p+fee;h.quantity+=q;}
   else if(t.type==="SELL"&&h.quantity>0){const sold=Math.min(q,h.quantity),avg=h.cost/h.quantity;const pnl=sold*p-avg*sold-fee;h.realized+=pnl;realized+=pnl;h.cost-=avg*sold;h.quantity-=sold;}
