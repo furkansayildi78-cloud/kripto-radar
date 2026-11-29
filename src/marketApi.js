@@ -1,38 +1,72 @@
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL,KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const PAGE=1000;
+let lastLiveHealth={lastUpdated:null,ageMinutes:null,isLive:false,sources:[],errors:[]};
 async function rest(path,signal){
  if(!BASE||!KEY)throw new Error("Supabase ayarları eksik: EXPO_PUBLIC_SUPABASE_URL ve EXPO_PUBLIC_SUPABASE_ANON_KEY.");
  const r=await fetch(`${BASE}/rest/v1/${path}`,{headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,Accept:"application/json"},signal});
  const t=await r.text();if(!r.ok)throw new Error(`Supabase HTTP ${r.status}: ${t.slice(0,240)}`);
  try{return t?JSON.parse(t):[]}catch{throw new Error("Supabase geçersiz JSON döndürdü.");}
 }
+async function json(url){
+ const r=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+ const t=await r.text();if(!r.ok)throw new Error(`HTTP ${r.status}: ${t.slice(0,160)}`);
+ try{return t?JSON.parse(t):[]}catch{throw new Error("Borsa geçersiz JSON döndürdü: "+url);}
+}
+const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const canonical=(base,quote,type)=>type==="futures"?`${base}/USDT:USDT`:`${base}/${quote}`;
+function tickerMap(code,type,data){
+ const out=new Map();
+ const put=(key,p)=>{if(key&&num(p.price)>0)out.set(key,{price:num(p.price),change_24h:num(p.change),volume_24h:num(p.volume),high_24h:num(p.high),low_24h:num(p.low),source:code,fetchedAt:new Date().toISOString()});};
+ if(code==="BINANCE"||code==="BINANCE_TR"){
+  for(const t of data??[])put(type==="futures"?canonical(t.symbol.replace(/USDT$/,""),"USDT",type):canonical(t.symbol.replace(/(USDT|USDC|TRY)$/,""),t.symbol.match(/(USDT|USDC|TRY)$/)?.[0]||"USDT",type),{price:t.lastPrice,change:t.priceChangePercent,volume:t.quoteVolume,high:t.highPrice,low:t.lowPrice});
+ }else if(code==="BYBIT"){
+  for(const t of data??[])put(type==="futures"?canonical(t.symbol.replace(/USDT$/,""),"USDT",type):(()=>{const q=["USDT","USDC","TRY"].find(x=>t.symbol.endsWith(x))||"USDT";return canonical(t.symbol.slice(0,-q.length),q,type);})(),{price:t.lastPrice,change:num(t.price24hPcnt)*100,volume:t.turnover24h,high:t.highPrice24h,low:t.lowPrice24h});
+ }else if(code==="OKX"){
+  for(const t of data??[]){const parts=t.instId.split("-");const base=parts[0],quote=type==="futures"?"USDT":parts[1];const key=type==="futures"?canonical(base,"USDT",type):canonical(base,quote,type);const open=num(t.open24h),last=num(t.last);put(key,{price:last,change:open>0?(last/open-1)*100:0,volume:t.volCcy24h,high:t.high24h,low:t.low24h});}
+ }else if(code==="KUCOIN"){
+  for(const t of data??[]){const base=type==="futures"?String(t.symbol||"").replace(/USDTM$/,""):String(t.symbol||"").split("-")[0];const quote=type==="futures"?"USDT":String(t.symbol||"").split("-")[1];put(canonical(base,quote,type),type==="futures"?{price:t.lastTradePrice??t.markPrice,change:num(t.priceChgPct)*100,volume:t.turnoverOf24h,high:t.highPrice,low:t.lowPrice}:{price:t.last,change:num(t.changeRate)*100,volume:t.volValue,high:t.high,low:t.low});}
+ }else if(code==="GATEIO"){
+  for(const t of data??[]){const raw=type==="futures"?t.contract:t.currency_pair;const [base,quote]=String(raw||"").split("_");put(canonical(base,quote,type),{price:t.last,change:t.change_percentage,volume:t.quote_volume??t.volume_24h_quote,high:t.high_24h,low:t.low_24h});}
+ }
+ return out;
+}
+async function fetchExchange(code,type){
+ let data;
+ if(code==="BINANCE")data=await json(type==="futures"?"https://fapi.binance.com/fapi/v1/ticker/24hr":"https://api.binance.com/api/v3/ticker/24hr");
+ else if(code==="BINANCE_TR"){if(type!=="spot")throw new Error("Binance TR yalnızca spot destekler.");data=await json("https://api.binance.me/api/v3/ticker/24hr");}
+ else if(code==="BYBIT"){const x=await json(`https://api.bybit.com/v5/market/tickers?category=${type==="spot"?"spot":"linear"}`);if(x.retCode!==0)throw new Error("Bybit: "+x.retMsg);data=x.result?.list??[];}
+ else if(code==="OKX"){const x=await json(`https://www.okx.com/api/v5/market/tickers?instType=${type==="spot"?"SPOT":"SWAP"}`);if(x.code!=="0")throw new Error("OKX: "+x.msg);data=x.data??[];}
+ else if(code==="KUCOIN"){if(type==="spot"){const x=await json("https://api.kucoin.com/api/v1/market/allTickers");if(x.code!=="200000")throw new Error("KuCoin: "+x.msg);data=x.data?.ticker??[];}else{const x=await json("https://api-futures.kucoin.com/api/v1/contracts/active");if(x.code!=="200000")throw new Error("KuCoin Futures: "+x.msg);data=(x.data??[]).filter(t=>t.status==="Open"&&t.quoteCurrency==="USDT"&&t.settleCurrency==="USDT"&&t.expireDate==null);}}
+ else if(code==="GATEIO"){data=await json(type==="spot"?"https://api.gateio.ws/api/v4/spot/tickers":"https://api.gateio.ws/api/v4/futures/usdt/tickers");}
+ else throw new Error("Desteklenmeyen borsa: "+code);
+ return tickerMap(code,type,data);
+}
 async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quote="Tümü",search=""}={}){
  const out=[];for(let offset=0;offset<limit;offset+=PAGE){
-  const q=new URLSearchParams({select:"id,symbol,base_asset,quote_asset,market_type,is_active,exchanges(code,name),market_data(price,change_24h,volume_24h,high_24h,low_24h,updated_at)",is_active:"eq.true",order:"base_asset.asc",limit:String(Math.min(PAGE,limit-offset)),offset:String(offset)});
+  const q=new URLSearchParams({select:"id,symbol,base_asset,quote_asset,market_type,is_active,exchanges(code,name)",is_active:"eq.true",order:"base_asset.asc",limit:String(Math.min(PAGE,limit-offset)),offset:String(offset)});
   if(marketType!=="Tümü")q.set("market_type",`eq.${marketType}`);
   if(quote!=="Tümü")q.set("quote_asset",`eq.${quote}`);
-  const batch=await rest(`markets?${q}`);out.push(...batch);
-  if(batch.length<PAGE)break;
+  const batch=await rest(`markets?${q}`);out.push(...batch);if(batch.length<PAGE)break;
  }
+ const chosen=out.filter(x=>(exchange==="Tümü"||x.exchanges?.code===exchange));
+ const groups=new Map();
+ for(const x of chosen){const code=x.exchanges?.code,type=x.market_type;if(!code)continue;const key=code+"|"+type;if(!groups.has(key))groups.set(key,{code,type});}
+ const prices=new Map(),sources=[],errors=[];
+ await Promise.all([...groups.values()].map(async g=>{try{const m=await fetchExchange(g.code,g.type);for(const [k,v] of m)prices.set(g.code+"|"+g.type+"|"+k,v);sources.push(g.code+" "+g.type);}catch(e){errors.push({exchange:g.code,marketType:g.type,error:e.message});}}));
  const needle=search.trim().toLowerCase();
- return out.filter(x=>(exchange==="Tümü"||x.exchanges?.code===exchange)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>({...x,priceData:Array.isArray(x.market_data)?x.market_data[0]:x.market_data,exchangeCode:x.exchanges?.code||"?"}));
+ const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const priceData=prices.get(code+"|"+x.market_type+"|"+key)||null;return {...x,priceData,exchangeCode:code,dataSource:priceData?.source||null};});
+ const valid=rows.filter(x=>x.priceData?.price>0).length;
+ const now=new Date().toISOString();
+ lastLiveHealth={lastUpdated:now,ageMinutes:0,isLive:valid>0,sources:[...new Set(sources)],errors,liveMarkets:valid,requestedMarkets:rows.length};
+ if(valid===0)throw new Error("Resmî borsa API'lerinden canlı fiyat alınamadı. Önbellekteki eski fiyatlar gösterilmedi. "+errors.map(e=>e.exchange+": "+e.error).join(" | "));
+ return rows;
 }
 async function loadCandles(id,timeframe="5m",limit=250){
  const aggregate10=timeframe==="10m",sourceTf=aggregate10?"5m":timeframe,fetchLimit=aggregate10?Math.min(1000,limit*2+2):limit;
  const q=new URLSearchParams({select:"candle_open_time,open_price,high_price,low_price,close_price,volume",market_id:`eq.${id}`,timeframe:`eq.${sourceTf}`,is_closed:"eq.true",order:"candle_open_time.desc",limit:String(fetchLimit)});
  let rows=(await rest(`market_candles_real?${q}`)).reverse();
- if(aggregate10){
-  const groups=new Map();for(const c of rows){const ms=new Date(c.candle_open_time).getTime(),bucket=Math.floor(ms/600000)*600000,k=String(bucket),g=groups.get(k);
-   if(!g)groups.set(k,{candle_open_time:new Date(bucket).toISOString(),open_price:c.open_price,high_price:c.high_price,low_price:c.low_price,close_price:c.close_price,volume:Number(c.volume||0),_count:1});
-   else{g.high_price=Math.max(Number(g.high_price),Number(c.high_price));g.low_price=Math.min(Number(g.low_price),Number(c.low_price));g.close_price=c.close_price;g.volume+=Number(c.volume||0);g._count++;}
-  }
-  rows=[...groups.values()].filter(x=>x._count===2).map(({_count,...x})=>x);
- }
+ if(aggregate10){const groups=new Map();for(const c of rows){const ms=new Date(c.candle_open_time).getTime(),bucket=Math.floor(ms/600000)*600000,k=String(bucket),g=groups.get(k);if(!g)groups.set(k,{candle_open_time:new Date(bucket).toISOString(),open_price:c.open_price,high_price:c.high_price,low_price:c.low_price,close_price:c.close_price,volume:num(c.volume),_count:1});else{g.high_price=Math.max(num(g.high_price),num(c.high_price));g.low_price=Math.min(num(g.low_price),num(c.low_price));g.close_price=c.close_price;g.volume+=num(c.volume);g._count++;}}rows=[...groups.values()].filter(x=>x._count===2).map(({_count,...x})=>x);}
  return rows.slice(-limit);
 }
-async function loadHealth(){
- const rows=await rest("market_data?select=updated_at&order=updated_at.desc&limit=1"),last=rows[0]?.updated_at;
- const age=last?Date.now()-new Date(last).getTime():Infinity;
- return{lastUpdated:last||null,ageMinutes:Number.isFinite(age)&&age>=0?Math.round(age/60000):null,isLive:Number.isFinite(age)&&age>=0&&age<=600000};
-}
+async function loadHealth(){return lastLiveHealth;}
 module.exports={loadMarkets,loadCandles,loadHealth};
