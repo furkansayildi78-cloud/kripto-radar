@@ -57,7 +57,7 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const priceData=prices.get(code+"|"+x.market_type+"|"+key)||null;return {...x,priceData,exchangeCode:code,dataSource:priceData?.source||null};});
  const valid=rows.filter(x=>x.priceData?.price>0).length;
  const now=new Date().toISOString();
- lastLiveHealth={lastUpdated:now,ageMinutes:0,isLive:valid>0,sources:[...new Set(sources)],errors,liveMarkets:valid,requestedMarkets:rows.length};
+ lastLiveHealth={lastUpdated:now,ageMinutes:0,isLive:valid>0&&errors.length===0,isPartial:valid>0&&errors.length>0,sources:[...new Set(sources)],errors,liveMarkets:valid,requestedMarkets:rows.length};
  if(valid===0)throw new Error("Resmî borsa API'lerinden canlı fiyat alınamadı. Önbellekteki eski fiyatlar gösterilmedi. "+errors.map(e=>e.exchange+": "+e.error).join(" | "));
  return rows;
 }
