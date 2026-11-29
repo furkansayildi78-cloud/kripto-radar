@@ -1,23 +1,80 @@
 const n=v=>Number.isFinite(Number(v))?Number(v):0;
-function ema(values,period){if(!values.length)return[];const k=2/(period+1),out=[n(values[0])];for(let i=1;i<values.length;i++)out.push(n(values[i])*k+out[i-1]*(1-k));return out;}
-function runBacktest(candles=[],{fast=9,slow=21,feePercent=0.1,slippagePercent=0.05}={}){
- const rows=candles.filter(c=>n(c.close_price??c.close)>0);
- if(rows.length<slow+3)return{ready:false,reason:`En az ${slow+3} kapanmış mum gerekli.`,trades:0,winRate:null,netReturn:null,maxDrawdown:null,profitFactor:null};
- const closes=rows.map(c=>n(c.close_price??c.close)),f=ema(closes,fast),s=ema(closes,slow);
- const fee=Math.max(0,n(feePercent))/100,slip=Math.max(0,n(slippagePercent))/100;
- let position=null,equity=1,peak=1,maxDrawdown=0;const trades=[];
- for(let i=slow;i<rows.length-1;i++){
-  const bullish=f[i]>s[i]&&f[i-1]<=s[i-1],bearish=f[i]<s[i]&&f[i-1]>=s[i-1];
-  const nextOpen=n(rows[i+1].open_price??rows[i+1].open??closes[i+1])||closes[i+1];
-  if(!position&&bullish){position={entry:nextOpen*(1+slip),entryIndex:i+1};}
-  else if(position&&bearish){
-   const exit=nextOpen*(1-slip),gross=exit/position.entry-1,net=gross-2*fee;
-   equity*=1+net;trades.push({entryIndex:position.entryIndex,exitIndex:i+1,entry:position.entry,exit,returnPercent:net*100});position=null;
-   peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak);
-  }
- }
- if(position){const exit=closes.at(-1)*(1-slip),net=exit/position.entry-1-2*fee;equity*=1+net;trades.push({entryIndex:position.entryIndex,exitIndex:rows.length-1,entry:position.entry,exit,returnPercent:net*100});peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak);}
- const wins=trades.filter(t=>t.returnPercent>0),grossWin=wins.reduce((a,t)=>a+t.returnPercent,0),grossLoss=Math.abs(trades.filter(t=>t.returnPercent<0).reduce((a,t)=>a+t.returnPercent,0));
- return{ready:true,trades:trades.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn:(equity-1)*100,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,feePercent,slippagePercent,method:`EMA ${fast}/${slow}, sonraki mum açılışında işlem, komisyon ve kayma dahil`};
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const closeOf=c=>n(c.close_price??c.close??c.c);
+const openOf=c=>n(c.open_price??c.open??c.close_price??c.close??c.c);
+const highOf=c=>n(c.high_price??c.high??c.h??Math.max(openOf(c),closeOf(c)));
+const lowOf=c=>n(c.low_price??c.low??c.l??Math.min(openOf(c),closeOf(c)));
+const timeOf=(c,i)=>c.candle_open_time||c.open_time||i;
+function resolveExit(bar,position,slippageRate=0){
+ const stopHit=lowOf(bar)<=position.stop;
+ const targetHit=highOf(bar)>=position.target;
+ if(!stopHit&&!targetHit)return null;
+ // If both barriers print inside one candle, assume the adverse stop filled first.
+ const raw=stopHit?Math.min(openOf(bar)||position.stop,position.stop):position.target;
+ return{reason:stopHit?"STOP":"HEDEF 1",rawPrice:raw,fillPrice:raw*(1-clamp(slippageRate,0,0.02))};
 }
-module.exports={runBacktest};
+function runSignalBacktest(candles=[],options={}){
+ const {calculateSignal}=require("./signals");
+ const initialCapital=Math.max(1,n(options.initialCapital)||10000);
+ const riskPct=clamp(n(options.riskPercent)||0.5,0.1,5)/100;
+ const fee=clamp(n(options.feePercent) || 0.1,0,1)/100;
+ const slip=clamp(n(options.slippagePercent) || 0.05,0,2)/100;
+ const stopAtr=clamp(n(options.stopAtr)||1.4,0.5,5);
+ const targetR=clamp(n(options.targetR)||2,1,6);
+ const entryMode=options.entryMode==="watch"?"watch":"strict";
+ const byTime=new Map();
+ for(let i=0;i<(candles||[]).length;i++){
+  const c=candles[i];if(c?.is_closed===false||closeOf(c)<=0)continue;
+  const key=String(c.candle_open_time||c.open_time||i);byTime.set(key,c);
+ }
+ const rows=[...byTime.values()].sort((a,b)=>Date.parse(a.candle_open_time||a.open_time||0)-Date.parse(b.candle_open_time||b.open_time||0));
+ if(rows.length<100)return{ready:false,reason:`Gerçekçi sinyal testi için en az 100 kapanmış mum gerekli. Mevcut: ${rows.length}.`,trades:0,winRate:null,netReturn:null,maxDrawdown:null,profitFactor:null};
+ let equity=initialCapital,peak=initialCapital,maxDrawdown=0,position=null;
+ const trades=[];let buySignals=0,sellSignals=0,skippedSignals=0;
+ const entryAllowed=action=>action==="ALIM FIRSATI"||(entryMode==="watch"&&action==="KADEMELİ ALIM İÇİN İZLE");
+ const isSell=action=>action==="SATIŞ / RİSK AZALT"||action==="SATIŞ BASKISI";
+ const updateDrawdown=mark=>{peak=Math.max(peak,mark);if(peak>0)maxDrawdown=Math.max(maxDrawdown,(peak-mark)/peak);};
+ const closePosition=(rawExit,reason,index)=>{
+  const exitFill=rawExit*(1-slip);
+  const gross=position.quantity*(exitFill-position.entryFill);
+  const fees=(position.quantity*position.entryFill+position.quantity*exitFill)*fee;
+  const netPnl=gross-fees;equity+=netPnl;
+  const netPct=position.entryNotional>0?netPnl/position.entryNotional*100:0;
+  trades.push({entryIndex:position.entryIndex,exitIndex:index,entryTime:timeOf(rows[position.entryIndex],position.entryIndex),exitTime:timeOf(rows[index],index),entry:position.entryFill,exit:exitFill,reason,quantity:position.quantity,netPnl,returnPercent:netPct,rMultiple:position.riskCash>0?netPnl/position.riskCash:0});
+  position=null;updateDrawdown(equity);
+ };
+ for(let i=30;i<rows.length-1;i++){
+  const prefix=rows.slice(0,i+1),signal=calculateSignal(prefix),nextOpen=openOf(rows[i+1])||closeOf(rows[i+1]);
+  if(position){
+   const barrier=resolveExit(rows[i],position,slip);
+   if(barrier){closePosition(barrier.rawPrice,barrier.reason,i);continue;}
+   if(isSell(signal.action)){sellSignals++;closePosition(nextOpen,"SİNYAL ÇIKIŞI",i+1);continue;}
+   const mark=closeOf(rows[i])*(1-slip);
+   const unreal=position.quantity*(mark-position.entryFill)-(position.quantity*position.entryFill+position.quantity*mark)*fee;
+   updateDrawdown(equity+unreal);
+   continue;
+  }
+  if(isSell(signal.action))sellSignals++;
+  if(!entryAllowed(signal.action))continue;
+  buySignals++;
+  const atr=n(signal.indicators?.atr),rawEntry=nextOpen;
+  if(atr<=0||rawEntry<=0){skippedSignals++;continue;}
+  const entryFill=rawEntry*(1+slip),riskDistance=atr*stopAtr;
+  if(riskDistance<=0||riskDistance/entryFill>0.15){skippedSignals++;continue;}
+  const riskCash=equity*riskPct;
+  const quantity=Math.min(riskCash/riskDistance,equity/entryFill);
+  if(!Number.isFinite(quantity)||quantity<=0){skippedSignals++;continue;}
+  position={entryFill,entryIndex:i+1,quantity,stop:entryFill-riskDistance,target:entryFill+riskDistance*targetR,entryNotional:quantity*entryFill,riskCash};
+ }
+ if(position){
+  const last=rows.length-1;closePosition(closeOf(rows[last]),"TEST SONU KAPANIŞI",last);
+ }
+ const wins=trades.filter(t=>t.netPnl>0),losses=trades.filter(t=>t.netPnl<0);
+ const grossWin=wins.reduce((a,t)=>a+t.netPnl,0),grossLoss=Math.abs(losses.reduce((a,t)=>a+t.netPnl,0));
+ const firstEntry=openOf(rows[30])||closeOf(rows[30]),lastExit=closeOf(rows.at(-1));
+ const bhEntry=firstEntry*(1+slip),bhExit=lastExit*(1-slip);
+ const buyHoldReturn=((bhExit*(1-fee))/(bhEntry*(1+fee))-1)*100;
+ const netReturn=(equity/initialCapital-1)*100;
+ return{ready:true,mode:entryMode==="strict"?"Yalnız ALIM FIRSATI":"ALIM FIRSATI + KADEMELİ ALIM İÇİN İZLE",method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; ATR stop/hedef; aynı mumda ikisi görülürse stop önce; komisyon ve kayma dahil; yalnızca long spot simülasyonu.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
+}
+module.exports={runSignalBacktest,resolveExit};
