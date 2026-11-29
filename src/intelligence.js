@@ -5,6 +5,9 @@ function analyzeMarket(candles=[],market={}){
  if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Fiyat senaryosu için en az 30 kapanmış mum gerekli.",confidence:null};
  const last=rows.at(-1),price=n(market.price)||n(last.close_price??last.close??last.c);
  if(price<=0)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Güncel fiyat doğrulanamadı."};
+ const candleClose=n(last.close_price??last.close??last.c);
+ const priceGap=Math.abs(candleClose-price)/price;
+ if(candleClose<=0||priceGap>0.30)return{ready:false,status:"VERİ EŞLEŞME HATASI",reason:`Seçili marketin canlı fiyatı (${price}) ile son kapanmış mum (${candleClose}) uyuşmuyor. Fark %${(priceGap*100).toFixed(1)}. Yanlış hedef/stop üretmemek için analiz durduruldu.`,confidence:null,price,candleClose,priceGap,source:"Canlı ticker + kapanmış mum eşleşme kontrolü"};
  const high=x=>n(x.high_price??x.high??x.h??x.close_price),low=x=>n(x.low_price??x.low??x.l??x.close_price),close=x=>n(x.close_price??x.close??x.c);
  const recent=rows.slice(-30),support=Math.min(...recent.map(low)),resistance=Math.max(...recent.map(high));
  const tr=rows.slice(-14).map((x,i)=>{const h=high(x),l=low(x),prev=i===0?close(rows[Math.max(0,rows.length-15)]):close(rows[rows.length-14+i-1]);return Math.max(h-l,Math.abs(h-prev),Math.abs(l-prev));});
