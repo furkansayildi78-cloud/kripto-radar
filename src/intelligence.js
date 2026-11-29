@@ -1,11 +1,13 @@
+const {latestContinuousCandles}=require("./candles");
 const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const close=x=>n(x.close_price??x.close??x.c),high=x=>n(x.high_price??x.high??x.h??close(x)),low=x=>n(x.low_price??x.low??x.l??close(x)),volume=x=>n(x.quote_volume??x.volume);
 function ema(values,period){if(!values.length)return[];const k=2/(period+1),out=[values[0]];for(let i=1;i<values.length;i++)out.push(values[i]*k+out[i-1]*(1-k));return out;}
 function rsi(values,period=14){if(values.length<period+1)return null;let g=0,l=0;for(let i=values.length-period;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)g+=d;else l-=d;}return l===0?(g===0?50:100):100-100/(1+g/l);}
-function analyzeMarket(candles=[],market={}){
- const rows=(candles||[]).filter(c=>close(c)>0).sort((a,b)=>new Date(a.candle_open_time||a.open_time||0)-new Date(b.candle_open_time||b.open_time||0));
- if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:`Fiyat senaryosu için en az 30 kapanmış mum gerekli. Mevcut: ${rows.length}.`,confidence:null};
+function analyzeMarket(candles=[],market={},timeframe="5m"){
+ const continuity=latestContinuousCandles(candles,timeframe);
+ const rows=continuity.candles.filter(c=>close(c)>0).sort((a,b)=>new Date(a.candle_open_time||a.open_time||0)-new Date(b.candle_open_time||b.open_time||0));
+ if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:`Fiyat senaryosu için en az 30 ardışık kapanmış mum gerekli. Mevcut: ${rows.length}; zaman boşluğu: ${continuity.gapCount}.`,confidence:null,dataGaps:continuity.gapCount,continuousCandles:rows.length};
  const last=rows.at(-1),price=n(market.price)||close(last),candleClose=close(last);
  if(price<=0)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Güncel borsa fiyatı doğrulanamadı."};
  const priceGap=Math.abs(candleClose-price)/price;
@@ -24,6 +26,9 @@ function analyzeMarket(candles=[],market={}){
  let score=50+(trend?14:-14)+(momentum>0.2?8:momentum<-.2?-8:0)+(r<=35?8:r>=75?-12:r>=55?5:r<45?-5:0)+(macdHist>0?8:-8)+(volumeRatio==null?0:volumeRatio>=1.5?10:volumeRatio>=1?5:volumeRatio<.65?-7:0)+(closeLocation>=.7?5:closeLocation<=.3?-5:0)+(nearSupport?4:0)-(nearResistance?8:0);
  score=clamp(Math.round(score),0,100);
  const entryLow=Math.max(support,price-atr*.55),entryHigh=Math.min(resistance,price+atr*.15),stop=Math.min(price-atr*1.4,support-atr*.15),target1=Math.min(resistance>price?resistance:price+atr*1.5,price+atr*1.5),target2=Math.max(target1,price+atr*2.5);
+ if(![atr,entryLow,entryHigh,stop,target1,target2,support,resistance].every(Number.isFinite)||atr<=0||entryLow>entryHigh||stop>=price||target1<=price||target2<target1){
+  return{ready:false,status:"SENARYO HESAPLANAMADI",reason:"Giriş aralığı, stop veya hedefler geçerli fiyat sıralaması oluşturmadı. Yanlış seviye göstermemek için analiz durduruldu.",confidence:null,price,dataGaps:continuity.gapCount};
+ }
  const riskDistance=price-stop,rewardRisk=(target1-price)/Math.max(1e-12,riskDistance);
  const risks=[];if(atrPct>5)risks.push("Aşırı oynaklık: pozisyon riski yüksek");else if(atrPct>2.5)risks.push("Yüksek oynaklık: küçük pozisyon düşünülmeli");if(volumeRatio!==null&&volumeRatio<.65)risks.push("Hacim zayıf; kırılım teyitsiz");if(nearResistance)risks.push("Direnç yakınında; yükselişi kovalamak riskli");if(nearSupport)risks.push("Destek bölgesinde; kapanış teyidi beklenmeli");if(rewardRisk<1.3)risks.push("İlk hedefe göre risk/getiri oranı zayıf");
  let status="BEKLE";
@@ -34,6 +39,6 @@ function analyzeMarket(candles=[],market={}){
  else if(nearResistance)status="DİRENÇTE BEKLE";
  else if(nearSupport)status="DESTEKTE TEPKİYİ BEKLE";
  const limitations=[buyRatio===null?"Mum verisinde taker-buy/taker-sell ayrımı yok; gerçek alıcı-satıcı emir akışı ölçülemiyor.": "Borsa mumunda taker-buy verisi bulundu; bu yine de tam emir defteri akışı değildir.","Balina/on-chain ve haber akışı kaynağı bağlı değil; dış etken teyidi verilmiyor."];
- return{ready:true,status,reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations};
+ return{ready:true,status,reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations,dataGaps:continuity.gapCount,continuousCandles:rows.length,timeframe};
 }
 module.exports={analyzeMarket};
