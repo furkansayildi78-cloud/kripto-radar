@@ -48,7 +48,7 @@ function runSignalBacktest(candles=[],options={}){
   position=null;updateDrawdown(equity);
  };
  for(let i=30;i<rows.length-1;i++){
-  const prefix=rows.slice(0,i+1),signal=calculateSignal(prefix,timeframe),nextOpen=openOf(rows[i+1])||closeOf(rows[i+1]);
+  const prefix=rows.slice(0,i+1),signal=calculateSignal(prefix,timeframe,{historical:true}),nextOpen=openOf(rows[i+1])||closeOf(rows[i+1]);
   if(position){
    const barrier=resolveExit(rows[i],position,slip);
    if(barrier){closePosition(barrier.rawPrice,barrier.reason,i);continue;}
