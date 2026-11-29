@@ -4,6 +4,7 @@ import {ActivityIndicator,Alert,FlatList,Pressable,RefreshControl,SafeAreaView,S
 import {loadMarkets,loadHealth,loadCandles} from "./src/marketApi";
 import {calculateSignal,scoreStrategies} from "./src/signals";
 import {makeTradePlan,summarizePortfolio,crossedAlert} from "./src/trading";
+import {uniqueCoins} from "./src/markets";
 const C={bg:"#080D16",card:"#111A28",line:"#26364D",text:"#F3F6FB",muted:"#91A0B5",blue:"#69A8FF",green:"#21D6A0",red:"#FF667D",gold:"#F2C66D"};
 const TABS=["Ana Sayfa","Radar","Piyasalar","Portföy","AI Asistan","Profil"];
 const fmt=v=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("tr-TR",{maximumFractionDigits:8});
@@ -22,7 +23,7 @@ export default function App(){
  useEffect(()=>{refresh();const timer=setInterval(refresh,60000);return()=>clearInterval(timer);},[exchange,kind]);
  useEffect(()=>{let live=true;const pull=async()=>{if(!selected)return;try{const c=await loadCandles(selected,timeframe,250);if(live){setCandles(c);setSignal(calculateSignal(c));}}catch(e){if(live){setCandles([]);setSignal({action:"VERİ HATASI",score:null,risk:"—",reasons:[e.message]});}}};pull();const timer=setInterval(pull,60000);return()=>{live=false;clearInterval(timer);};},[selected,timeframe]);
  const data=rows.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(`${x.base_asset} ${x.symbol}`.toLowerCase().includes(search.toLowerCase())));
- const uniqueCoins=list=>{const map=new Map();for(const x of list){const key=x.base_asset;const prev=map.get(key);const rank=v=>(v.market_type==="spot"?1000000000000:0)+(v.quote_asset==="USDT"?100000000: v.quote_asset==="USDC"?10000000:v.quote_asset==="TRY"?1000000:0)+Number(v.priceData?.volume_24h||0);if(!prev||rank(x)>rank(prev))map.set(key,x);}return [...map.values()].sort((a,b)=>Number(b.priceData?.change_24h||0)-Number(a.priceData?.change_24h||0));};
+
  useEffect(()=>{if(!rows.length||!alerts.some(a=>a.active))return;let changed=false;const next=alerts.map(a=>{if(!a.active)return a;const m=rows.find(x=>String(x.id)===String(a.marketId));const p=m?.priceData?.price;if(crossedAlert(a,p)){changed=true;Alert.alert("Fiyat alarmı",`${a.symbol} ${a.direction==="ABOVE"?"üzerine çıktı":"altına indi"}: ${fmt(p)} (eşik ${fmt(a.target)})`);return {...a,active:false,triggeredAt:new Date().toISOString(),triggeredPrice:p};}return a;});if(changed)saveAlerts(next);},[rows]);
  const minQuoteVolume=x=>x.quote_asset==="TRY"?1000000:25000;
  const sorted=uniqueCoins(data.filter(x=>x.priceData?.price>0&&Number(x.priceData?.change_24h)>0&&Number(x.priceData?.volume_24h||0)>=minQuoteVolume(x)));
