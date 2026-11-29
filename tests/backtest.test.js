@@ -1,0 +1,4 @@
+const test=require("node:test");const assert=require("node:assert/strict");const {runBacktest}=require("../src/backtest");
+test("backtest refuses insufficient candle history",()=>assert.equal(runBacktest([]).ready,false));
+test("backtest reports trades and bounded drawdown",()=>{const candles=Array.from({length:160},(_,i)=>{const close=100+Math.sin(i/7)*8+i*.04;return{open_price:close-.2,close_price:close};});const r=runBacktest(candles);assert.equal(r.ready,true);assert.ok(r.trades>=0);assert.ok(r.maxDrawdown>=0&&r.maxDrawdown<=100);assert.ok(Number.isFinite(r.netReturn));});
+test("backtest includes trading costs in method",()=>{const candles=Array.from({length:100},(_,i)=>({open_price:100+i*.2,close_price:100+i*.2}));const r=runBacktest(candles);assert.match(r.method,/komisyon ve kayma dahil/);});
