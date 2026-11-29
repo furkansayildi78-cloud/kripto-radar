@@ -1,25 +1,37 @@
 const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const close=x=>n(x.close_price??x.close??x.c),high=x=>n(x.high_price??x.high??x.h??close(x)),low=x=>n(x.low_price??x.low??x.l??close(x)),volume=x=>n(x.quote_volume??x.volume);
+function ema(values,period){if(!values.length)return[];const k=2/(period+1),out=[values[0]];for(let i=1;i<values.length;i++)out.push(values[i]*k+out[i-1]*(1-k));return out;}
+function rsi(values,period=14){if(values.length<period+1)return null;let g=0,l=0;for(let i=values.length-period;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)g+=d;else l-=d;}return l===0?(g===0?50:100):100-100/(1+g/l);}
 function analyzeMarket(candles=[],market={}){
- const rows=(candles||[]).filter(c=>n(c.close_price??c.close??c.c)>0);
- if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Fiyat senaryosu için en az 30 kapanmış mum gerekli.",confidence:null};
- const last=rows.at(-1),price=n(market.price)||n(last.close_price??last.close??last.c);
- if(price<=0)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Güncel fiyat doğrulanamadı."};
- const candleClose=n(last.close_price??last.close??last.c);
+ const rows=(candles||[]).filter(c=>close(c)>0).sort((a,b)=>new Date(a.candle_open_time||a.open_time||0)-new Date(b.candle_open_time||b.open_time||0));
+ if(rows.length<30)return{ready:false,status:"VERİ BEKLENİYOR",reason:`Fiyat senaryosu için en az 30 kapanmış mum gerekli. Mevcut: ${rows.length}.`,confidence:null};
+ const last=rows.at(-1),price=n(market.price)||close(last),candleClose=close(last);
+ if(price<=0)return{ready:false,status:"VERİ BEKLENİYOR",reason:"Güncel borsa fiyatı doğrulanamadı."};
  const priceGap=Math.abs(candleClose-price)/price;
- if(candleClose<=0||priceGap>0.30)return{ready:false,status:"VERİ EŞLEŞME HATASI",reason:`Seçili marketin canlı fiyatı (${price}) ile son kapanmış mum (${candleClose}) uyuşmuyor. Fark %${(priceGap*100).toFixed(1)}. Yanlış hedef/stop üretmemek için analiz durduruldu.`,confidence:null,price,candleClose,priceGap,source:"Canlı ticker + kapanmış mum eşleşme kontrolü"};
- const high=x=>n(x.high_price??x.high??x.h??x.close_price),low=x=>n(x.low_price??x.low??x.l??x.close_price),close=x=>n(x.close_price??x.close??x.c);
+ if(candleClose<=0||priceGap>.12)return{ready:false,status:"VERİ EŞLEŞME HATASI",reason:`Canlı fiyat ile son kapanmış mum arasındaki fark %${(priceGap*100).toFixed(2)}. Yanlış hedef/stop üretmemek için analiz durduruldu.`,confidence:null,price,candleClose,priceGap,source:"Canlı ticker + kapanmış mum kontrolü"};
+ const closes=rows.map(close),fast=ema(closes,9),slow=ema(closes,21),r=rsi(closes),trend=fast.at(-1)>slow.at(-1),momentum=(closes.at(-1)/closes.at(-4)-1)*100;
  const recent=rows.slice(-30),support=Math.min(...recent.map(low)),resistance=Math.max(...recent.map(high));
- const tr=rows.slice(-14).map((x,i)=>{const h=high(x),l=low(x),prev=i===0?close(rows[Math.max(0,rows.length-15)]):close(rows[rows.length-14+i-1]);return Math.max(h-l,Math.abs(h-prev),Math.abs(l-prev));});
+ const tr=rows.slice(-15).map((x,i)=>{const prev=close(rows[Math.max(0,rows.length-15+i-1)]);return Math.max(high(x)-low(x),Math.abs(high(x)-prev),Math.abs(low(x)-prev));});
  const atr=tr.reduce((a,b)=>a+b,0)/tr.length,atrPct=atr/price*100;
- const vols=recent.map(x=>n(x.quote_volume??x.volume)),avgVol=vols.reduce((a,b)=>a+b,0)/vols.length,lastVol=vols.at(-1)||0,volumeRatio=avgVol>0?lastVol/avgVol:null;
- const taker=last.taker_buy_base_volume??last.taker_buy_volume??last.buy_volume,total=last.volume??last.base_volume;
- const buyRatio=Number.isFinite(Number(taker))&&n(total)>0?n(taker)/n(total):null;
- const closes=rows.map(close),up=closes.at(-1)>closes.at(-2),trend=closes.at(-1)>closes.at(-10);
- const risks=[];if(atrPct>5)risks.push("Oynaklık çok yüksek");else if(atrPct>2.5)risks.push("Oynaklık yüksek");if(volumeRatio!==null&&volumeRatio<.65)risks.push("Hacim ortalamanın altında");if(price>=resistance*.995)risks.push("Fiyat direnç bölgesine yakın");if(price<=support*1.005)risks.push("Fiyat destek bölgesine yakın");
- const score=clamp(Math.round(50+(trend?12:-12)+(up?6:-6)+(volumeRatio===null?0:volumeRatio>=1.5?12:volumeRatio>=1?5:-8)+(buyRatio===null?0:buyRatio>=.58?10:buyRatio<=.42?-10:0)+(price>support&&price<resistance?4:0)),0,100);
- const status=score>=72&&price<resistance*.99?"ALIM İÇİN İZLE":score<=30?"SATIŞ / RİSK AZALT":"BEKLE";
- const stop=Math.max(price-atr*1.5,support-atr*.25),target1=price+atr*1.5,target2=price+atr*2.5;
- return{ready:true,status,reason:"ATR, son 30 mum destek/direnci, hacim ve kısa trend birlikte değerlendirildi.",price,entryLow:Math.max(support,price-atr*.5),entryHigh:Math.min(resistance,price+atr*.25),stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,confidence:score,rewardRisk:(target1-price)/Math.max(.00000001,price-stop),risks,source:"Kapanmış borsa mumları + canlı ticker",limitations:[buyRatio===null?"Mum verisinde alıcı-satıcı hacim ayrımı yok; emir akışı teyidi yapılamadı.":null,"Balina ve haber verisi henüz bağlı değil; dış etken teyidi verilmiyor."].filter(Boolean)};
+ const vols=recent.map(volume),avgVol=vols.reduce((a,b)=>a+b,0)/vols.length,lastVol=volume(last),volumeRatio=avgVol>0?lastVol/avgVol:null;
+ const candleRange=Math.max(.0000000001,high(last)-low(last)),closeLocation=(close(last)-low(last))/candleRange;
+ const buyPressure=closeLocation;
+ const nearSupport=price<=support+atr*.8,nearResistance=price>=resistance-atr*.8;
+ const macdFast=ema(closes,12),macdSlow=ema(closes,26),macdLine=closes.map((_,i)=>macdFast[i]-macdSlow[i]),macdSignal=ema(macdLine.slice(-9),9),macdHist=macdLine.at(-1)-macdSignal.at(-1);
+ let score=50+(trend?14:-14)+(momentum>0.2?8:momentum<-.2?-8:0)+(r<=35?8:r>=75?-12:r>=55?5:r<45?-5:0)+(macdHist>0?8:-8)+(volumeRatio==null?0:volumeRatio>=1.5?10:volumeRatio>=1?5:volumeRatio<.65?-7:0)+(closeLocation>=.7?5:closeLocation<=.3?-5:0)+(nearSupport?4:0)-(nearResistance?8:0);
+ score=clamp(Math.round(score),0,100);
+ const entryLow=Math.max(support,price-atr*.55),entryHigh=Math.min(resistance,price+atr*.15),stop=Math.min(price-atr*1.4,support-atr*.15),target1=Math.min(resistance>price?resistance:price+atr*1.5,price+atr*1.5),target2=Math.max(target1,price+atr*2.5);
+ const riskDistance=price-stop,rewardRisk=(target1-price)/Math.max(1e-12,riskDistance);
+ const risks=[];if(atrPct>5)risks.push("Aşırı oynaklık: pozisyon riski yüksek");else if(atrPct>2.5)risks.push("Yüksek oynaklık: küçük pozisyon düşünülmeli");if(volumeRatio!==null&&volumeRatio<.65)risks.push("Hacim zayıf; kırılım teyitsiz");if(nearResistance)risks.push("Direnç yakınında; yükselişi kovalamak riskli");if(nearSupport)risks.push("Destek bölgesinde; kapanış teyidi beklenmeli");if(rewardRisk<1.3)risks.push("İlk hedefe göre risk/getiri oranı zayıf");
+ let status="BEKLE";
+ if(score>=78&&trend&&macdHist>0&&volumeRatio!==null&&volumeRatio>=1&&rewardRisk>=1.3&&!nearResistance)status="ALIM FIRSATI";
+ else if(score>=65&&trend&&rewardRisk>=1.2)status="KADEMELİ ALIM İÇİN İZLE";
+ else if(score<=25&&!trend)status="SATIŞ / RİSK AZALT";
+ else if(score<=38)status="SATIŞ BASKISI";
+ else if(nearResistance)status="DİRENÇTE BEKLE";
+ else if(nearSupport)status="DESTEKTE TEPKİYİ BEKLE";
+ const limitations=["Mum verisinde taker-buy/taker-sell ayrımı yok; gerçek alıcı-satıcı emir akışı ölçülemiyor.","Balina/on-chain ve haber akışı kaynağı bağlı değil; dış etken teyidi verilmiyor."];
+ return{ready:true,status,reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio:null,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations};
 }
 module.exports={analyzeMarket};
