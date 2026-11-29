@@ -25,7 +25,7 @@ function calculateSignal(candles=[],timeframe="5m",options={}){
  score=clamp(Math.round(score),0,100);
  const risk=atrPct>=5?"ÇOK YÜKSEK":atrPct>=2.5?"YÜKSEK":atrPct>=1?"ORTA":"DÜŞÜK";
  let action;
- if(score>=78&&trend&&macdBull&&volumeRatio!==null&&volumeRatio>=1)action="ALIM ADAYI · TEST BEKLENİYOR";
+ if(score>=78&&trend&&macdBull&&volumeRatio!==null&&volumeRatio>=1){const bookShare=options.orderBook?.ready?Number(options.orderBook.bidShare):null;action=options.historical||bookShare!==null&&bookShare>=55?"ALIM ADAYI · TEST BEKLENİYOR":"ALIM İÇİN EMİR DEFTERİ TEYİDİ BEKLE";}
  else if(score>=65&&trend)action="KADEMELİ ALIM İÇİN İZLE";
  else if(score<=25&&!trend)action="SATIŞ / RİSK AZALT";
  else if(score<=38)action="SATIŞ BASKISI";
