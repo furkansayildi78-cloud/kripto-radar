@@ -301,7 +301,7 @@ async function loadDerivativesContext(market){
   const [premium,oi,hist]=await Promise.allSettled([
    json("https://fapi.binance.com/fapi/v1/premiumIndex?symbol="+encodeURIComponent(symbol)),
    json("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(symbol)),
-   json("https://fapi.binance.com/futures/data/openInterestHist?symbol="+encodeURIComponent(symbol)+"&period=5m&limit=6")
+   json("https://fapi.binance.com/futures/data/openInterestHist?symbol="+encodeURIComponent(symbol)+"&period=5m&limit=2")
   ]);
   if(premium.status!=="fulfilled"||oi.status!=="fulfilled")throw new Error("Binance USDT vadeli funding/açık pozisyon verisi alınamadı.");
   const p=premium.value,o=oi.value,history=hist.status==="fulfilled"?hist.value:[],funding=Number(p.lastFundingRate),openInterest=Number(o.openInterest),mark=Number(p.markPrice);
