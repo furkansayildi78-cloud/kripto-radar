@@ -43,7 +43,7 @@ function tickerMap(code,type,data){
    if(type==="spot"&&!["USDT","USDC","TRY"].includes(quote))continue;
    const key=type==="futures"?canonical(base,"USDT",type):canonical(base,quote,type);
    const open=num(t.open24h),last=num(t.last);
-   put(key,{price:last,change:open>0?(last/open-1)*100:0,volume:t.volCcy24h,high:t.high24h,low:t.low24h});
+   put(key,{price:last,change:open>0?(last/open-1)*100:0,volume:type==="futures"?num(t.volCcy24h)*last:t.volCcy24h,high:t.high24h,low:t.low24h});
   }
  }else if(code==="KUCOIN"){
   for(const t of data??[]){const base=type==="futures"?String(t.symbol||"").replace(/USDTM$/,"").replace(/^XBT$/,"BTC"):String(t.symbol||"").split("-")[0];const quote=type==="futures"?"USDT":String(t.symbol||"").split("-")[1];put(canonical(base,quote,type),type==="futures"?{price:t.lastTradePrice??t.markPrice,change:num(t.priceChgPct)*100,volume:t.turnoverOf24h,high:t.highPrice,low:t.lowPrice}:{price:t.last,change:num(t.changeRate)*100,volume:t.volValue,high:t.high,low:t.low});}
