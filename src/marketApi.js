@@ -238,9 +238,9 @@ async function loadNewListings(){
  listingsFlight=(async()=>{
   try{
    const coins=await json("https://api.coinpaprika.com/v1/coins");
-   const value=(coins||[]).filter(x=>x.is_new===true||x.is_active===true&&x.first_data_at&&Date.now()-Date.parse(x.first_data_at)<30*86400000).slice(0,100).map(x=>({id:x.id,name:x.name,symbol:x.symbol,rank:x.rank,isNew:!!x.is_new,firstDataAt:x.first_data_at||null,source:"CoinPaprika"}));
+   const value=(coins||[]).filter(x=>x.is_active===true&&(x.is_new===true||x.first_data_at&&Date.now()-Date.parse(x.first_data_at)<30*86400000)).sort((a,b)=>Date.parse(b.first_data_at||0)-Date.parse(a.first_data_at||0)).slice(0,100).map(x=>({id:x.id,name:x.name,symbol:x.symbol,rank:x.rank,isNew:!!x.is_new,firstDataAt:x.first_data_at||null,source:"CoinPaprika"}));
    listingsCache={at:Date.now(),value};return value;
-  }catch(e){return {ready:false,error:e.message,source:"CoinPaprika"};}
+  }catch(e){listingsCache={at:Date.now(),value:[]};return [];}
  })();try{return await listingsFlight;}finally{listingsFlight=null;}
 }
 const onchainWhaleCache=new Map();
