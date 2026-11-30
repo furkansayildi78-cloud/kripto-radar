@@ -66,9 +66,7 @@ async function fetchExchange(code,type){
  const mapped=tickerMap(code,type,data);tickerCache.set(cacheKey,{at:Date.now(),data:mapped});return mapped;
 }
 function sameTickerSnapshot(a,b){
- if(!a?.pd||!b?.pd)return false;
- const p=Math.abs(a.pd.price-b.pd.price)/Math.max(a.pd.price,b.pd.price,1e-12);
- return a.code!==b.code&&p<0.0005;
+ return !!a?.pd&&!!b?.pd&&a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h;
 }
 async function fetchCatalog({limit,marketType,quote}){
  const cacheKey=[limit,marketType,quote].join("|"),now=Date.now(),cached=catalogCache.get(cacheKey);
