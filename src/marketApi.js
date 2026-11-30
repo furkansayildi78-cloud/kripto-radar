@@ -202,7 +202,8 @@ async function loadCandles(market,timeframe="5m",limit=500){
  if(!rows.length)throw new Error("Borsa bu market ve zaman aralığı için kapanmış mum döndürmedi.");
  candleCache.set(key,{at:Date.now(),rows});return rows;
 }
-let externalCache={at:0,value:null},externalFlight=null;\nlet listingsCache={at:0,value:[]},listingsFlight=null;
+let externalCache={at:0,value:null},externalFlight=null;={at:0,value:[]},listingsFlight=null;
+let listingsCache={at:0,value:[]},listingsFlight=null;
 async function loadGlobalContext(){
  if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
  if(externalFlight)return externalFlight;
