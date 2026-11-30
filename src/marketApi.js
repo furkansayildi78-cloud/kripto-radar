@@ -248,4 +248,4 @@ async function loadWhaleActivity(market){
  }catch(e){return{ready:false,reason:"Büyük işlem verisi alınamadı: "+e.message};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,sameTickerSnapshot};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,sameTickerSnapshot,tickerMap};
