@@ -74,7 +74,27 @@ async function fetchCatalog({limit,marketType,quote}){
  const cacheKey=[limit,marketType,quote].join("|"),now=Date.now(),cached=catalogCache.get(cacheKey);
  if(cached&&now-cached.at<CATALOG_TTL)return cached.rows;
  if(catalogInFlight.has(cacheKey))return catalogInFlight.get(cacheKey);
- const task=(async()=>{const out=[];for(let offset=0;offset<limit;offset+=PAGE){const q=new URLSearchParams({select:"id,symbol,base_asset,quote_asset,market_type,is_active,exchanges(code,name)",is_active:"eq.true",order:"base_asset.asc",limit:String(Math.min(PAGE,limit-offset)),offset:String(offset)});if(marketType!=="Tümü")q.set("market_type",`eq.${marketType}`);if(quote!=="Tümü")q.set("quote_asset",`eq.${quote}`);const batch=await rest(`markets?${q}`);out.push(...batch);if(batch.length<PAGE)break;}if(out.length===0)throw new Error("Supabase market kataloğu boş döndü. Bağlantı ve REST tablo erişimi kontrol edilmeli.");catalogCache.set(cacheKey,{at:Date.now(),rows:out});return out;})();
+ const task=(async()=>{
+  const venues=["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"],types=marketType==="Tümü"?["spot","futures"]:[marketType];
+  const settled=await Promise.allSettled(venues.flatMap(code=>types.map(async type=>({code,type,data:await fetchExchange(code,type)}))));
+  const rows=[],errors=[];
+  for(const result of settled){
+   if(result.status!=="fulfilled"){errors.push({source:"exchange catalogue",error:String(result.reason?.message||result.reason)});continue;}
+   const {code,type,data}=result.value;
+   for(const [symbol,pd] of data){
+    const pair=type==="futures"?symbol.replace(/:USDT$/,"").split("/"):symbol.split("/");
+    const base=pair[0],q=pair[1]||"USDT";
+    if(!base||!q||(quote!=="Tümü"&&q!==quote))continue;
+    rows.push({id:code+"|"+type+"|"+symbol,symbol:symbol.replace(":USDT",""),base_asset:base,quote_asset:q,market_type:type,is_active:true,exchanges:{code,name:code.replace("_"," ")},priceData:pd,dataQuality:"BORSA API",exchangeCode:code,dataSource:pd.source});
+   }
+  }
+  if(!rows.length)throw new Error("Canlı borsa market listesi alınamadı. "+errors.slice(0,3).map(x=>x.error).join(" | "));
+  const unique=new Map();for(const row of rows)unique.set(String(row.id),row);
+  const out=[...unique.values()].sort((a,b)=>Number(b.priceData?.volume_24h||0)-Number(a.priceData?.volume_24h||0)).slice(0,Math.max(1,limit));
+  catalogCache.set(cacheKey,{at:Date.now(),rows:out});
+  lastLiveHealth={lastUpdated:new Date().toISOString(),ageMinutes:0,isLive:errors.length===0,isPartial:errors.length>0,sources:[...new Set(out.map(x=>x.exchangeCode+" "+x.market_type))],errors,liveMarkets:out.length,requestedMarkets:out.length,catalogSource:"Direct exchange public APIs"};
+  return out;
+ })();
  catalogInFlight.set(cacheKey,task);try{return await task;}finally{catalogInFlight.delete(cacheKey);}
 }
 let catalogInFlight=new Map();
