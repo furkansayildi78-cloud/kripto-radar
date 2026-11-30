@@ -13,7 +13,7 @@ test("KuCoin futures candle timestamps are already milliseconds",()=>{
 
 test("KuCoin spot candle timestamps remain seconds converted to milliseconds",()=>{
  const seconds=Math.floor(openTime/1000);
- const rows=normalizeCandles("KUCOIN","spot",[[seconds,"100","103","99","102","12","1224"]],interval,1);
+ const rows=normalizeCandles("KUCOIN","spot",[[seconds,"100","102","103","99","12","1224"]],interval,1);
  assert.equal(rows.length,1);
  assert.equal(Date.parse(rows[0].candle_open_time),seconds*1000);
 });
