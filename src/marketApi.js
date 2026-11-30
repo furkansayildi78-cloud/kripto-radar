@@ -170,7 +170,7 @@ function normalizeCandles(ex,type,raw,intervalMs,marketId){
   if(ex==="BYBIT")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[6]||0};
   if(ex==="OKX")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[7]||0};
   if(ex==="KUCOIN"&&type==="spot")return{t:+c[0]*1000,o:+c[1],c:+c[2],h:+c[3],l:+c[4],v:+c[5],q:+c[6]||0};
-  if(ex==="KUCOIN")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[6]||0};
+  if(ex==="KUCOIN")return{t:+c[0]*1000,o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[6]||0};
   if(ex==="GATEIO"&&type==="spot")return{t:+c[0]*1000,v:+c[1],c:+c[2],h:+c[3],l:+c[4],o:+c[5],q:+c[6]||0};
   if(ex==="GATEIO")return{t:+c.t*1000,v:+c.v,c:+c.c,h:+c.h,l:+c.l,o:+c.o,q:+c.sum||0};
   return null;
@@ -312,4 +312,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog};
+module.exports={cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
