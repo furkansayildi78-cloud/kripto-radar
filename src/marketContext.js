@@ -6,7 +6,7 @@ function normalizeYahooChart(payload,symbol,fetchedAt=new Date().toISOString()){
  return{symbol,price:n(last),changePct:prev>0?(last/prev-1)*100:null,previousClose:n(prev),timestamp:r.timestamp?.at(-1)?new Date(r.timestamp.at(-1)*1000).toISOString():null,fetchedAt,source:"Yahoo Finance chart"};
 }
 function normalizeWhaleFeed(payload,coin,fetchedAt=new Date().toISOString()){
- const source=Array.isArray(payload)?payload:(payload?.data?.transfers||payload?.data?.whales||payload?.transfers||payload?.whales||payload?.results||[]);
+ const source=Array.isArray(payload)?payload:(Array.isArray(payload?.data)?payload.data:(payload?.data?.transfers||payload?.data?.whales||payload?.transfers||payload?.whales||payload?.results||[]));
  const rows=source.map(x=>{
   const usd=n(x.usd_value??x.value_usd??x.amount_usd??x.usdValue??x.amountUsd);
   const symbol=String(x.symbol??x.coin??x.asset??x.token_symbol??"").toUpperCase();
