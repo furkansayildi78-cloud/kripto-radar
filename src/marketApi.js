@@ -122,12 +122,81 @@ async function loadOrderBook(market){
  const timestamp=Number(raw?.timestamp??raw?.time??raw?.ts??Date.now());
  return calculateOrderBook(bids,asks,timestamp>1e12?timestamp:Date.now());
 }
+const candleCache=new Map();
+const candleIntervalMs={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
+const candleApiInterval={"1m":"1","5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"};
+function candleSymbol(market){
+ const ex=market.exchangeCode,base=String(market.base_asset).toUpperCase(),quote=String(market.quote_asset).toUpperCase(),type=market.market_type;
+ if(type==="futures"){if(ex==="OKX")return base+"-USDT-SWAP";if(ex==="KUCOIN")return base+"USDTM";if(ex==="GATEIO")return base+"_USDT";return base+"USDT";}
+ if(ex==="OKX"||ex==="KUCOIN")return base+"-"+quote;
+ if(ex==="GATEIO")return base+"_"+quote;
+ return base+quote;
+}
+async function fetchCandleJson(url){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ try{const r=await fetch(url,{headers:{Accept:"application/json"},signal:controller.signal});const body=await r.text();if(!r.ok)throw new Error("Borsa mum API HTTP "+r.status+": "+body.slice(0,180));try{return body?JSON.parse(body):[];}catch{throw new Error("Borsa mum API geçersiz JSON döndürdü.");}}finally{clearTimeout(timer);}
+}
+function normalizeCandles(ex,type,raw,intervalMs,marketId){
+ const rows=(raw||[]).map(c=>{
+  if(ex==="BINANCE"||ex==="BINANCE_TR")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[7]||0,n:+c[8]||0};
+  if(ex==="BYBIT")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[6]||0};
+  if(ex==="OKX")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[7]||0};
+  if(ex==="KUCOIN"&&type==="spot")return{t:+c[0]*1000,o:+c[1],c:+c[2],h:+c[3],l:+c[4],v:+c[5],q:+c[6]||0};
+  if(ex==="KUCOIN")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[6]||0};
+  if(ex==="GATEIO"&&type==="spot")return{t:+c[0]*1000,v:+c[1],c:+c[2],h:+c[3],l:+c[4],o:+c[5],q:+c[6]||0};
+  if(ex==="GATEIO")return{t:+c.t*1000,v:+c.v,c:+c.c,h:+c.h,l:+c.l,o:+c.o,q:+c.sum||0};
+  return null;
+ }).filter(Boolean);
+ const now=Date.now();
+ return rows.filter(x=>Number.isFinite(x.t)&&x.t>0&&x.t+intervalMs<=now&&Number.isFinite(x.o)&&Number.isFinite(x.h)&&Number.isFinite(x.l)&&Number.isFinite(x.c)&&x.o>0&&x.c>0&&x.l>0&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)&&Number.isFinite(x.v)&&x.v>=0)
+ .map(x=>({market_id:Number(marketId),timeframe:null,candle_open_time:new Date(x.t).toISOString(),open_price:x.o,high_price:x.h,low_price:x.l,close_price:x.c,volume:x.v,quote_volume:x.q,trade_count:x.n??null,source:ex+"_PUBLIC_API",is_closed:true})).sort((a,b)=>a.candle_open_time.localeCompare(b.candle_open_time));
+}
+async function fetchExchangeCandles(market,timeframe,limit){
+ const ex=market.exchangeCode,type=market.market_type,symbol=candleSymbol(market),intervalMs=candleIntervalMs[timeframe];
+ const fetchTf=timeframe==="10m"?"5m":timeframe,apiInterval=candleApiInterval[fetchTf];
+ const fetchMs=candleIntervalMs[fetchTf],count=Math.min(1000,fetchTf==="5m"&&timeframe==="10m"?limit*2+4:limit+2);
+ let raw=[];
+ if(ex==="BINANCE"||ex==="BINANCE_TR"){
+  const host=ex==="BINANCE_TR"?"https://api.binance.me":type==="futures"?"https://fapi.binance.com":"https://data-api.binance.vision";
+  const path=type==="futures"?"/fapi/v1/klines":ex==="BINANCE_TR"?"/api/v1/klines":"/api/v3/klines";
+  const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+apiInterval+"&limit="+count);
+  if(ex==="BINANCE_TR"){if(p?.code!==0||!Array.isArray(p.data))throw new Error("Binance TR mum yanıtı doğrulanamadı.");raw=p.data;}else raw=p;
+ }else if(ex==="BYBIT"){
+  const p=await fetchCandleJson("https://api.bybit.com/v5/market/kline?category="+(type==="spot"?"spot":"linear")+"&symbol="+encodeURIComponent(symbol)+"&interval="+apiInterval+"&limit="+count);
+  if(p.retCode!==0)throw new Error("Bybit mum API: "+p.retMsg);raw=p.result?.list||[];
+ }else if(ex==="OKX"){
+  const p=await fetchCandleJson("https://www.okx.com/api/v5/market/candles?instId="+encodeURIComponent(symbol)+"&bar="+(fetchTf==="1d"?"1D":fetchTf==="1h"?"1H":fetchTf==="4h"?"4H":fetchTf)+"&limit="+count);
+  if(p.code!=="0")throw new Error("OKX mum API: "+p.msg);raw=p.data||[];
+ }else if(ex==="KUCOIN"&&type==="spot"){
+  const k={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day"}[fetchTf];
+  const now=Math.floor(Date.now()/1000),p=await fetchCandleJson("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(symbol)+"&type="+k+"&startAt="+(now-Math.ceil(count*fetchMs/1000))+"&endAt="+now);
+  if(p.code!=="200000")throw new Error("KuCoin mum API: "+p.msg);raw=p.data||[];
+ }else if(ex==="KUCOIN"){
+  const gran={"1m":1,"5m":5,"15m":15,"1h":60,"4h":240,"1d":1440}[fetchTf],now=Date.now(),p=await fetchCandleJson("https://api-futures.kucoin.com/api/v1/kline/query?symbol="+encodeURIComponent(symbol)+"&granularity="+gran+"&from="+(now-count*fetchMs)+"&to="+now);
+  if(p.code!=="200000")throw new Error("KuCoin Futures mum API: "+p.msg);raw=p.data||[];
+ }else if(ex==="GATEIO"&&type==="spot"){
+  const now=Math.floor(Date.now()/1000),int={"1m":"1m","5m":"5m","15m":"15m","1h":"1h","4h":"4h","1d":"1d"}[fetchTf];
+  raw=await fetchCandleJson("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+encodeURIComponent(symbol)+"&interval="+int+"&from="+(now-Math.ceil(count*fetchMs/1000))+"&to="+now);
+ }else if(ex==="GATEIO"){
+  const now=Math.floor(Date.now()/1000),int={"1m":"1m","5m":"5m","15m":"15m","1h":"1h","4h":"4h","1d":"1d"}[fetchTf];
+  raw=await fetchCandleJson("https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract="+encodeURIComponent(symbol)+"&interval="+int+"&from="+(now-Math.ceil(count*fetchMs/1000))+"&to="+now);
+ }else throw new Error("Bu borsa için doğrudan mum API bağlantısı yok: "+ex);
+ let rows=normalizeCandles(ex,type,raw,fetchMs,market.id);
+ rows=rows.map(x=>({...x,market_id:Number(market.id),timeframe:fetchTf}));
+ if(timeframe==="10m"){
+  const grouped=new Map();for(const x of rows){const bucket=Math.floor(Date.parse(x.candle_open_time)/intervalMs)*intervalMs;const k=String(bucket);const prev=grouped.get(k);if(!prev)grouped.set(k,{...x,timeframe:"10m",candle_open_time:new Date(bucket).toISOString()});else{prev.high_price=Math.max(prev.high_price,x.high_price);prev.low_price=Math.min(prev.low_price,x.low_price);prev.close_price=x.close_price;prev.volume+=x.volume;prev.quote_volume=(prev.quote_volume||0)+(x.quote_volume||0);}}
+  rows=[...grouped.values()];
+ }
+ return rows.slice(-limit);
+}
 async function loadCandles(market,timeframe="5m",limit=500){
- if(!market?.id)throw new Error("Grafik için market ID bilgisi eksik.");
- const supported=["1m","5m","10m","15m","1h","4h","1d"];
- if(!supported.includes(timeframe))throw new Error("Desteklenmeyen zaman aralığı: "+timeframe);
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
- try{const response=await fetch(`${BASE}/functions/v1/market-candles-query`,{method:"POST",headers:{apikey:KEY,Authorization:`Bearer ${KEY}`,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({market_id:Number(market.id),timeframe,limit:Math.max(1,Math.min(1000,limit))}),signal:controller.signal});const text=await response.text();let rows;try{rows=text?JSON.parse(text):[];}catch{throw new Error("Mum servisi geçersiz yanıt döndürdü.");}if(!response.ok){const message=rows?.error||text.slice(0,200);throw new Error(`Mum servisi HTTP ${response.status}: ${message}`);}if(!Array.isArray(rows))throw new Error("Mum servisi dizi biçiminde veri döndürmedi.");return rows;}finally{clearTimeout(timer);}
+ if(!market?.id||!market?.exchangeCode||!market?.base_asset||!market?.quote_asset)throw new Error("Grafik için borsa ve market bilgileri eksik.");
+ if(!candleIntervalMs[timeframe])throw new Error("Desteklenmeyen zaman aralığı: "+timeframe);
+ const safeLimit=Math.max(1,Math.min(500,Number(limit)||250)),key=[market.exchangeCode,market.market_type,market.symbol,timeframe,safeLimit].join("|"),now=Date.now(),cached=candleCache.get(key);
+ if(cached&&now-cached.at<15000)return cached.rows;
+ const rows=await fetchExchangeCandles(market,timeframe,safeLimit);
+ if(!rows.length)throw new Error("Borsa bu market ve zaman aralığı için kapanmış mum döndürmedi.");
+ candleCache.set(key,{at:Date.now(),rows});return rows;
 }
 let externalCache={at:0,value:null},externalFlight=null;
 async function loadGlobalContext(){
