@@ -254,7 +254,7 @@ async function loadWhaleActivity(market){
   try{const payload=await json("https://coinlobster.com/api/public/onchain-whales");onchain=normalizeWhaleFeed(payload,coin);onchainWhaleCache.set(cacheKey,{at:Date.now(),value:onchain});}
   catch(e){onchain={ready:false,reason:"On-chain balina kaynağına erişilemedi: "+e.message,source:"CoinLobster"};}
  }
- let exchangeFlow={ready:false,reason:"Seçili borsada toplu işlem akışı desteklenmiyor."};let exchangeWhales=publicWhaleCache.get(cacheKey)?.value||null;if(!exchangeWhales){try{const payload=await json("https://coinlobster.com/api/public/crypto-whales");exchangeWhales=normalizeExchangeWhales(payload,coin);publicWhaleCache.set(cacheKey,{at:Date.now(),value:exchangeWhales});}catch(e){exchangeWhales={ready:false,reason:"Genel borsa balina akışı alınamadı: "+e.message};}}
+ let exchangeFlow={ready:false,reason:"Seçili borsada toplu işlem akışı desteklenmiyor."};const publicCached=publicWhaleCache.get(cacheKey);let exchangeWhales=publicCached&&Date.now()-publicCached.at<5*60*1000?publicCached.value:null;if(!exchangeWhales){try{const payload=await json("https://coinlobster.com/api/public/crypto-whales");exchangeWhales=normalizeExchangeWhales(payload,coin);publicWhaleCache.set(cacheKey,{at:Date.now(),value:exchangeWhales});}catch(e){exchangeWhales={ready:false,reason:"Genel borsa balina akışı alınamadı: "+e.message};}}
  if(market.market_type==="spot"&&["BINANCE","BINANCE_TR"].includes(market.exchangeCode)){
   const symbol=coin+String(market.quote_asset).toUpperCase(),host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://data-api.binance.vision";
   try{
