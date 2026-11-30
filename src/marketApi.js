@@ -1,4 +1,5 @@
 const {normalizeExternalFactors}=require("./externalFactors");
+const {normalizeYahooChart,normalizeWhaleFeed}=require("./marketContext");
 const {calculateOrderBook}=require("./orderbook");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
@@ -206,23 +207,30 @@ async function loadGlobalContext(){
  if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
  if(externalFlight)return externalFlight;
  externalFlight=(async()=>{
-  const [globalResult,fngResult]=await Promise.allSettled([
+  const urls=[["DXY","DX-Y.NYB"],["S&P 500","%5EGSPC"],["Gold","GC%3DF"],["US 10Y yield","%5ETNX"]];
+  const tasks=await Promise.allSettled([
    json("https://api.coinpaprika.com/v1/global"),
-   json("https://api.alternative.me/fng/?limit=1")
+   json("https://api.alternative.me/fng/?limit=1"),
+   ...urls.map(([,symbol])=>json("https://query1.finance.yahoo.com/v8/finance/chart/"+symbol+"?range=5d&interval=1d")),
+   json("https://www.federalreserve.gov/feeds/press_all.xml")
   ]);
-  const globalPayload=globalResult.status==="fulfilled"?globalResult.value:null;
-  const fngPayload=fngResult.status==="fulfilled"?fngResult.value:null;
+  const globalPayload=tasks[0].status==="fulfilled"?tasks[0].value:null,fngPayload=tasks[1].status==="fulfilled"?tasks[1].value:null;
   const value=normalizeExternalFactors(globalPayload,fngPayload,new Date().toISOString());
-  value.errors=[];
-  if(globalResult.status==="rejected")value.errors.push({source:"CoinPaprika",error:String(globalResult.reason?.message||globalResult.reason)});
-  if(fngResult.status==="rejected")value.errors.push({source:"Alternative.me",error:String(fngResult.reason?.message||fngResult.reason)});
-  if(!value.ready&&value.errors.length)value.error="Dış piyasa bağlamı kaynaklarından veri alınamadı.";
-  externalCache={at:Date.now(),value};
-  return value;
+  value.macro=[];value.errors=[];
+  urls.forEach(([name],i)=>{const r=tasks[i+2];if(r.status==="fulfilled"){const x=normalizeYahooChart(r.value,name);if(x)value.macro.push(x);else value.errors.push({source:name,error:"Geçerli gözlem bulunamadı."});}else value.errors.push({source:name,error:String(r.reason?.message||r.reason)});});
+  const fed=tasks[6];
+  if(fed.status==="fulfilled"){
+   const xml=String(fed.value||"");const entries=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,8).map(m=>{const block=m[1],title=block.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<!\[CDATA\[|\]\]>/g,"").trim(),link=block.match(/<link>([\s\S]*?)<\/link>/i)?.[1]?.trim(),date=block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim();return title?{title,link:link||null,publishedAt:date||null,source:"Federal Reserve"}:null;}).filter(Boolean);
+   value.fedUpdates=entries;
+  }else{value.fedUpdates=[];value.errors.push({source:"Federal Reserve",error:String(fed.reason?.message||fed.reason)});}
+  if(tasks[0].status==="rejected")value.errors.push({source:"CoinPaprika",error:String(tasks[0].reason?.message||tasks[0].reason)});
+  if(tasks[1].status==="rejected")value.errors.push({source:"Alternative.me",error:String(tasks[1].reason?.message||tasks[1].reason)});
+  value.sources=[...(value.sources||[]),"Yahoo Finance macro proxies","Federal Reserve press releases RSS"];
+  value.limitations=[...(value.limitations||[]),"DXY, S&P 500, altın ve ABD 10 yıllık tahvil faizi günlük piyasa proxy'leridir; resmi FRED serisi veya ekonomik takvim değildir.","Fed RSS yalnızca yayımlanmış basın duyurularını gösterir; gelecek toplantı takvimi veya karar tahmini değildir."];
+  externalCache={at:Date.now(),value};return value;
  })();
  try{return await externalFlight;}finally{externalFlight=null;}
 }
-
 async function loadNewListings(){
  if(listingsCache.at&&Date.now()-listingsCache.at<10*60*1000)return listingsCache.value;
  if(listingsFlight)return listingsFlight;
@@ -234,18 +242,25 @@ async function loadNewListings(){
   }catch(e){return {ready:false,error:e.message,source:"CoinPaprika"};}
  })();try{return await listingsFlight;}finally{listingsFlight=null;}
 }
+const onchainWhaleCache=new Map();
 async function loadWhaleActivity(market){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"Market bilgisi eksik."};
- if(market.market_type!=="spot"||!["BINANCE","BINANCE_TR"].includes(market.exchangeCode))return{ready:false,reason:"Büyük işlem akışı şu anda Binance spot paritelerinde kullanılabilir; bu veri cüzdan hareketi değil, borsada gerçekleşmiş büyük işlemdir."};
- const symbol=String(market.base_asset).toUpperCase()+String(market.quote_asset).toUpperCase();
- const host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://data-api.binance.vision";
- try{
-  const trades=await json(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(symbol)+"&limit=1000");
-  const px=Number(market.priceData?.price)||0;
-  const threshold=market.quote_asset==="TRY"?1000000:100000;
-  const large=(trades||[]).map(t=>({price:Number(t.p),quantity:Number(t.q),quoteValue:Number(t.p)*Number(t.q),time:Number(t.T),buyerIsMaker:!!t.m})).filter(t=>t.quoteValue>=threshold).sort((a,b)=>b.time-a.time).slice(0,30);
-  return{ready:true,source:market.exchangeCode+" public aggregated trades",symbol,threshold,quote:market.quote_asset,count:large.length,largeTrades:large,buyNotional:large.filter(x=>!x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),sellNotional:large.filter(x=>x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),limitations:["Bu kayıtlar gerçekleşmiş büyük borsa işlemleridir; zincir üstü cüzdan/kimlik veya kesin balina tespiti değildir.","İşlem büyüklüğü eşiği kotasyon para birimindedir; TRY ve USDT eşikleri farklıdır.","Yalnızca son 1000 toplu işlem taranır."]};
- }catch(e){return{ready:false,reason:"Büyük işlem verisi alınamadı: "+e.message};}
+ const coin=String(market.base_asset).toUpperCase(),cacheKey=coin,old=onchainWhaleCache.get(cacheKey);
+ let onchain=old&&Date.now()-old.at<5*60*1000?old.value:null;
+ if(!onchain){
+  try{const payload=await json("https://coinlobster.com/api/public/onchain-whales");onchain=normalizeWhaleFeed(payload,coin);onchainWhaleCache.set(cacheKey,{at:Date.now(),value:onchain});}
+  catch(e){onchain={ready:false,reason:"On-chain balina kaynağına erişilemedi: "+e.message,source:"CoinLobster"};}
+ }
+ let exchangeFlow={ready:false,reason:"Seçili borsada toplu işlem akışı desteklenmiyor."};
+ if(market.market_type==="spot"&&["BINANCE","BINANCE_TR"].includes(market.exchangeCode)){
+  const symbol=coin+String(market.quote_asset).toUpperCase(),host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://data-api.binance.vision";
+  try{
+   const trades=await json(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(symbol)+"&limit=1000"),threshold=market.quote_asset==="TRY"?1000000:100000;
+   const large=(trades||[]).map(t=>({price:Number(t.p),quantity:Number(t.q),quoteValue:Number(t.p)*Number(t.q),time:Number(t.T),buyerIsMaker:!!t.m})).filter(t=>Number.isFinite(t.quoteValue)&&t.quoteValue>=threshold).sort((a,b)=>b.time-a.time).slice(0,30);
+   exchangeFlow={ready:true,source:market.exchangeCode+" public aggregated trades",symbol,threshold,quote:market.quote_asset,count:large.length,largeTrades:large,buyNotional:large.filter(x=>!x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),sellNotional:large.filter(x=>x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),limitations:["Bu kayıtlar gerçekleşmiş büyük borsa işlemleridir; zincir üstü cüzdan/kimlik değildir.","Son 1000 toplu işlem taranır; eşik kotasyon para birimindedir."]};
+  }catch(e){exchangeFlow={ready:false,reason:"Büyük borsa işlemleri alınamadı: "+e.message};}
+ }
+ return{ready:!!(onchain?.count||exchangeFlow?.ready),coin,onchain,exchangeFlow,source:"CoinLobster on-chain + seçili borsanın işlem akışı",limitations:["On-chain DEX swap verisi yalnızca Ethereum, Base ve Arbitrum kapsar; diğer ağlarda veri yoktur.","Borsaya transfer tek başına alım/satım kararı değildir; cüzdan kimliği ve işlem amacı kesin kabul edilmez.","Ücretsiz CoinLobster akışı gecikmeli/sınırlı olabilir; verinin zamanı ekranda ayrıca gösterilmelidir."]};
 }
 async function loadHealth(){return lastLiveHealth;}
 module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,sameTickerSnapshot,tickerMap};
