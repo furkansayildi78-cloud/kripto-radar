@@ -4,11 +4,10 @@ const {normalizeCandles}=require("../src/marketApi");
 
 const interval=300000;
 const openTime=Date.now()-10*interval;
-test("KuCoin futures candle timestamps are seconds converted to milliseconds",()=>{
- const seconds=Math.floor(openTime/1000);
- const rows=normalizeCandles("KUCOIN","futures",[[seconds,"100","105","99","103","10","1030"]],interval,1);
+test("KuCoin futures candle timestamps are already milliseconds",()=>{
+ const rows=normalizeCandles("KUCOIN","futures",[[openTime,"100","105","99","103","10","1030"]],interval,1);
  assert.equal(rows.length,1);
- assert.equal(Date.parse(rows[0].candle_open_time),seconds*1000);
+ assert.equal(Date.parse(rows[0].candle_open_time),openTime);
  assert.equal(rows[0].close_price,103);
 });
 
