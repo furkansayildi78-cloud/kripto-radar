@@ -187,7 +187,8 @@ async function fetchExchangeCandles(market,timeframe,limit){
  if(ex==="BINANCE"||ex==="BINANCE_TR"){
   const host=ex==="BINANCE_TR"?"https://api.binance.me":type==="futures"?"https://fapi.binance.com":"https://data-api.binance.vision";
   const path=type==="futures"?"/fapi/v1/klines":ex==="BINANCE_TR"?"/api/v1/klines":"/api/v3/klines";
-  const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+(fetchTf==="1d"?"1d":apiInterval)+"&limit="+count);
+  const binanceInterval=fetchTf; // Binance spot/TR klines use 1m, 5m, 15m, 1h, 4h, 1d; numeric intervals belong to other exchange APIs.
+  const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
   if(ex==="BINANCE_TR"){if(p?.code!==0||!Array.isArray(p.data))throw new Error("Binance TR mum yanıtı doğrulanamadı.");raw=p.data;}else raw=p;
  }else if(ex==="BYBIT"){
   const p=await fetchCandleJson("https://api.bybit.com/v5/market/kline?category="+(type==="spot"?"spot":"linear")+"&symbol="+encodeURIComponent(symbol)+"&interval="+(fetchTf==="1d"?"D":apiInterval)+"&limit="+count);
