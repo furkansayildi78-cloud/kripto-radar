@@ -12,7 +12,8 @@ function normalizeWhaleFeed(payload,coin,fetchedAt=new Date().toISOString()){
   const symbol=String(x.symbol??x.coin??x.asset??x.token_symbol??"").toUpperCase();
   const tx=String(x.tx_hash??x.txHash??x.hash??"");
   const time=x.timestamp??x.time??x.block_timestamp??x.created_at??null;
-  return{coin:symbol||coin,chain:String(x.chain??x.network??x.blockchain??"unknown"),usdValue:usd,txHash:tx||null,from:String(x.from??x.from_address??x.fromAddress??"")||null,to:String(x.to??x.to_address??x.toAddress??"")||null,timestamp:time?new Date(typeof time==="number"?(time<1e12?time*1000:time):time).toISOString():null,source:String(x.source??"CoinLobster public on-chain feed"),direction:String(x.direction??"unknown")};
+  let timestamp=null;try{if(time!=null){const parsed=new Date(typeof time==="number"?(time<1e12?time*1000:time):time);if(Number.isFinite(parsed.getTime()))timestamp=parsed.toISOString();}}catch{}
+  return{coin:symbol||coin,chain:String(x.chain??x.network??x.blockchain??"unknown"),usdValue:usd,txHash:tx||null,from:String(x.from??x.from_address??x.fromAddress??"")||null,to:String(x.to??x.to_address??x.toAddress??"")||null,timestamp,source:String(x.source??"CoinLobster public on-chain feed"),direction:String(x.direction??"unknown")};
  }).filter(x=>x.usdValue!==null&&x.usdValue>=250000&&(!x.coin||x.coin===coin.toUpperCase())&&x.txHash);
  return{ready:true,source:"CoinLobster public on-chain whale feed",coin:coin.toUpperCase(),count:rows.length,transfers:rows.sort((a,b)=>Date.parse(b.timestamp||0)-Date.parse(a.timestamp||0)).slice(0,30),fetchedAt,limitations:["Yalnızca sağlayıcının kapsadığı zincirler ve eşik üstü transferler görünür.","Borsaya transfer, otomatik olarak satış anlamına gelmez; transferin amacı ayrıca yorumlanmalıdır.","Sağlayıcı şeması doğrulanamayan kayıtlar gösterilmez."]};
 }
