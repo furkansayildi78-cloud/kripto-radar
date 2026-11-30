@@ -263,5 +263,25 @@ async function loadWhaleActivity(market){
  }
  return{ready:!!(onchain?.count||exchangeFlow?.ready),coin,onchain,exchangeFlow,source:"CoinLobster on-chain + seçili borsanın işlem akışı",limitations:["On-chain DEX swap verisi yalnızca Ethereum, Base ve Arbitrum kapsar; diğer ağlarda veri yoktur.","Borsaya transfer tek başına alım/satım kararı değildir; cüzdan kimliği ve işlem amacı kesin kabul edilmez.","Ücretsiz CoinLobster akışı gecikmeli/sınırlı olabilir; verinin zamanı ekranda ayrıca gösterilmelidir."]};
 }
+const derivativesCache=new Map();
+async function loadDerivativesContext(market){
+ const base=String(market?.base_asset||"").toUpperCase();
+ if(!base||market?.market_type!=="spot"&&market?.market_type!=="futures")return{ready:false,reason:"Türev verisi için coin kimliği gerekli."};
+ const key=base,old=derivativesCache.get(key);if(old&&Date.now()-old.at<60000)return old.value;
+ const symbol=base+"USDT";
+ try{
+  const [premium,oi,hist]=await Promise.allSettled([
+   json("https://fapi.binance.com/fapi/v1/premiumIndex?symbol="+encodeURIComponent(symbol)),
+   json("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(symbol)),
+   json("https://fapi.binance.com/futures/data/openInterestHist?symbol="+encodeURIComponent(symbol)+"&period=5m&limit=6")
+  ]);
+  if(premium.status!=="fulfilled"||oi.status!=="fulfilled")throw new Error("Binance USDT vadeli funding/açık pozisyon verisi alınamadı.");
+  const p=premium.value,o=oi.value,history=hist.status==="fulfilled"?hist.value:[],funding=Number(p.lastFundingRate),openInterest=Number(o.openInterest),mark=Number(p.markPrice);
+  if(!Number.isFinite(funding)||!Number.isFinite(openInterest)||!Number.isFinite(mark)||mark<=0)throw new Error("Vadeli veri alanları geçersiz.");
+  const first=Number(history?.[0]?.sumOpenInterest),last=Number(history?.at(-1)?.sumOpenInterest),oiChangePct=first>0?(last/first-1)*100:null;
+  const value={ready:true,source:"Binance USDT-M public futures",symbol,fundingRatePct:funding*100,nextFundingTime:Number(p.nextFundingTime)||null,markPrice:mark,indexPrice:Number(p.indexPrice)||null,openInterestContracts:openInterest,openInterestNotional:openInterest*mark,openInterestChange5mPct:oiChangePct,fetchedAt:new Date().toISOString(),warnings:[Math.abs(funding)>=0.0005?"Fonlama oranı yüksek; kalabalık pozisyon riski var.":null,oiChangePct!=null&&oiChangePct>=10?"Açık pozisyon 5 dakikada hızlı artmış; kaldıraç/likidasyon riski artabilir.":null].filter(Boolean)};
+  derivativesCache.set(key,{at:Date.now(),value});return value;
+ }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
+}
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,sameTickerSnapshot,tickerMap};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadDerivativesContext,sameTickerSnapshot,tickerMap};
