@@ -1,6 +1,6 @@
 const BUY_ACTIONS=new Set(["ALIM ADAYI · TEST BEKLENİYOR"]);
 const SELL_ACTIONS=new Set(["SATIŞ / RİSK AZALT","SATIŞ BASKISI"]);
-function evaluateTradeConfirmation(signal,orderBook,market,now=Date.now()){
+function evaluateTradeConfirmation(signal,orderBook,market,now=Date.now(),derivatives=null){
  const reasons=[];
  if(!signal?.ready)reasons.push("Teknik sinyal hazır değil.");
  const side=BUY_ACTIONS.has(signal?.action)?"BUY":SELL_ACTIONS.has(signal?.action)?"SELL":null;
@@ -11,6 +11,7 @@ function evaluateTradeConfirmation(signal,orderBook,market,now=Date.now()){
  if(orderBook?.ready&&(!Number.isFinite(Number(orderBook.ageSeconds))||orderBook.ageSeconds>30))reasons.push("Emir defteri 30 saniyeden eski.");
  if(orderBook?.ready&&(!Number.isFinite(Number(orderBook.spreadPct))||orderBook.spreadPct>0.35))reasons.push("Alış-satış makası %0,35 sınırının üzerinde veya geçersiz.");
  if(signal?.risk==="ÇOK YÜKSEK")reasons.push("Oynaklık riski çok yüksek.");
+ if(derivatives?.ready){const funding=Number(derivatives.fundingRatePct),oiChange=Number(derivatives.openInterestChange5mPct);if(side==="BUY"&&Number.isFinite(funding)&&funding>=0.08)reasons.push("Fonlama aşırı pozitif; long tarafı kalabalık olabilir.");if(side==="SELL"&&Number.isFinite(funding)&&funding<=-0.08)reasons.push("Fonlama aşırı negatif; short tarafı kalabalık olabilir.");if(Number.isFinite(oiChange)&&oiChange>=20)reasons.push("Açık pozisyon 5 dakikada %20 veya daha fazla arttı; kaldıraç riski yüksek.");}
  const volume=Number(signal?.indicators?.volumeRatio);
  if(side==="BUY"&&(!Number.isFinite(volume)||volume<1.15))reasons.push("Alım için hacim teyidi yetersiz.");
  if(side==="BUY"&&orderBook?.ready&&Number(orderBook.bidShare)<52)reasons.push("Emir defterinde alış tarafı yeterince güçlü değil.");
