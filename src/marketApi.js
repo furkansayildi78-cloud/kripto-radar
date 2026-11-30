@@ -56,7 +56,7 @@ async function fetchExchange(code,type){
  const cacheKey=code+"|"+type,now=Date.now(),cached=tickerCache.get(cacheKey);
  if(cached&&now-cached.at<TICKER_TTL)return cached.data;
  let data;
- if(code==="BINANCE")data=await json(type==="futures"?"https://fapi.binance.com/fapi/v1/ticker/24hr":"https://api.binance.com/api/v3/ticker/24hr");
+ if(code==="BINANCE")data=await json(type==="futures"?"https://fapi.binance.com/fapi/v1/ticker/24hr":"https://data-api.binance.vision/api/v3/ticker/24hr");
  else if(code==="BINANCE_TR"){if(type!=="spot")throw new Error("Binance TR yalnızca spot destekler.");data=await json("https://api.binance.me/api/v3/ticker/24hr");}
  else if(code==="BYBIT"){const x=await json(`https://api.bybit.com/v5/market/tickers?category=${type==="spot"?"spot":"linear"}`);if(x.retCode!==0)throw new Error("Bybit: "+x.retMsg);data=x.result?.list??[];}
  else if(code==="OKX"){const x=await json(`https://www.okx.com/api/v5/market/tickers?instType=${type==="spot"?"SPOT":"SWAP"}`);if(x.code!=="0")throw new Error("OKX: "+x.msg);data=x.data??[];}
@@ -99,7 +99,7 @@ async function loadOrderBook(market){
  const exchange=market.exchangeCode;
  let raw;
  if(exchange==="BINANCE"){
-  raw=await json("https://api.binance.com/api/v3/depth?symbol="+base+quote+"&limit=20");
+  raw=await json("https://data-api.binance.vision/api/v3/depth?symbol="+base+quote+"&limit=20");
  }else if(exchange==="BINANCE_TR"){
   raw=await json("https://api.binance.me/api/v3/depth?symbol="+base+quote+"&limit=20");
   if(raw?.data)raw=raw.data;
@@ -238,7 +238,7 @@ async function loadWhaleActivity(market){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"Market bilgisi eksik."};
  if(market.market_type!=="spot"||!["BINANCE","BINANCE_TR"].includes(market.exchangeCode))return{ready:false,reason:"Büyük işlem akışı şu anda Binance spot paritelerinde kullanılabilir; bu veri cüzdan hareketi değil, borsada gerçekleşmiş büyük işlemdir."};
  const symbol=String(market.base_asset).toUpperCase()+String(market.quote_asset).toUpperCase();
- const host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://api.binance.com";
+ const host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://data-api.binance.vision";
  try{
   const trades=await json(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(symbol)+"&limit=1000");
   const px=Number(market.priceData?.price)||0;
