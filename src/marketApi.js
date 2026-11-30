@@ -70,6 +70,21 @@ async function fetchExchange(code,type){
 function sameTickerSnapshot(a,b){
  return !!a?.pd&&!!b?.pd&&a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h;
 }
+function buildLiveCatalog(venueResults,{limit=5000,quote="Tümü"}={}){
+ const rows=[],errors=[];
+ for(const result of venueResults||[]){
+  if(!result?.ok){errors.push({source:result?.code||"exchange",marketType:result?.type||"unknown",error:String(result?.error||"Exchange unavailable")});continue;}
+  const {code,type,data}=result;
+  for(const [symbol,pd] of data||[]){
+   const pair=type==="futures"?symbol.replace(/:USDT$/,"").split("/"):symbol.split("/");
+   const base=pair[0],q=pair[1]||"USDT";
+   if(!base||!q||(quote!=="Tümü"&&q!==quote))continue;
+   rows.push({id:code+"|"+type+"|"+symbol,symbol:symbol.replace(":USDT",""),base_asset:base,quote_asset:q,market_type:type,is_active:true,exchanges:{code,name:code.replace("_"," ")},priceData:pd,dataQuality:"BORSA API",exchangeCode:code,dataSource:pd.source});
+  }
+ }
+ const unique=new Map();for(const row of rows)unique.set(String(row.id),row);
+ return{rows:[...unique.values()].sort((a,b)=>Number(b.priceData?.volume_24h||0)-Number(a.priceData?.volume_24h||0)).slice(0,Math.max(1,limit)),errors};
+}
 async function fetchCatalog({limit,marketType,quote}){
  const cacheKey=[limit,marketType,quote].join("|"),now=Date.now(),cached=catalogCache.get(cacheKey);
  if(cached&&now-cached.at<CATALOG_TTL)return cached.rows;
@@ -77,20 +92,9 @@ async function fetchCatalog({limit,marketType,quote}){
  const task=(async()=>{
   const venues=["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"],types=marketType==="Tümü"?["spot","futures"]:[marketType];
   const settled=await Promise.allSettled(venues.flatMap(code=>types.map(async type=>({code,type,data:await fetchExchange(code,type)}))));
-  const rows=[],errors=[];
-  for(const result of settled){
-   if(result.status!=="fulfilled"){errors.push({source:"exchange catalogue",error:String(result.reason?.message||result.reason)});continue;}
-   const {code,type,data}=result.value;
-   for(const [symbol,pd] of data){
-    const pair=type==="futures"?symbol.replace(/:USDT$/,"").split("/"):symbol.split("/");
-    const base=pair[0],q=pair[1]||"USDT";
-    if(!base||!q||(quote!=="Tümü"&&q!==quote))continue;
-    rows.push({id:code+"|"+type+"|"+symbol,symbol:symbol.replace(":USDT",""),base_asset:base,quote_asset:q,market_type:type,is_active:true,exchanges:{code,name:code.replace("_"," ")},priceData:pd,dataQuality:"BORSA API",exchangeCode:code,dataSource:pd.source});
-   }
-  }
-  if(!rows.length)throw new Error("Canlı borsa market listesi alınamadı. "+errors.slice(0,3).map(x=>x.error).join(" | "));
-  const unique=new Map();for(const row of rows)unique.set(String(row.id),row);
-  const out=[...unique.values()].sort((a,b)=>Number(b.priceData?.volume_24h||0)-Number(a.priceData?.volume_24h||0)).slice(0,Math.max(1,limit));
+  const normalized=buildLiveCatalog(settled.map(result=>result.status==="fulfilled"?{ok:true,...result.value}:{ok:false,error:result.reason?.message||String(result.reason)}),{limit,quote});
+  const errors=normalized.errors,out=normalized.rows;
+  if(!out.length)throw new Error("Canlı borsa market listesi alınamadı. "+errors.slice(0,3).map(x=>x.error).join(" | "));
   catalogCache.set(cacheKey,{at:Date.now(),rows:out});
   lastLiveHealth={lastUpdated:new Date().toISOString(),ageMinutes:0,isLive:errors.length===0,isPartial:errors.length>0,sources:[...new Set(out.map(x=>x.exchangeCode+" "+x.market_type))],errors,liveMarkets:out.length,requestedMarkets:out.length,catalogSource:"Direct exchange public APIs"};
   return out;
@@ -306,4 +310,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog};
