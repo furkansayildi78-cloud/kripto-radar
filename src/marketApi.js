@@ -16,6 +16,7 @@ async function rest(path,signal){
  const t=await r.text();if(!r.ok)throw new Error(`Supabase HTTP ${r.status}: ${t.slice(0,240)}`);
  try{return t?JSON.parse(t):[]}catch{throw new Error("Supabase geçersiz JSON döndürdü.");}
 }
+async function rawText(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{const r=await fetch(url,{headers:{Accept:"application/rss+xml, application/xml, text/xml, */*"},signal:controller.signal});const t=await r.text();if(!r.ok)throw new Error("HTTP "+r.status+": "+t.slice(0,120));return t;}finally{clearTimeout(timer);}}
 async function json(url){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),12000);
@@ -212,7 +213,7 @@ async function loadGlobalContext(){
    json("https://api.coinpaprika.com/v1/global"),
    json("https://api.alternative.me/fng/?limit=1"),
    ...urls.map(([,symbol])=>json("https://query1.finance.yahoo.com/v8/finance/chart/"+symbol+"?range=5d&interval=1d")),
-   json("https://www.federalreserve.gov/feeds/press_all.xml")
+   rawText("https://www.federalreserve.gov/feeds/press_all.xml")
   ]);
   const globalPayload=tasks[0].status==="fulfilled"?tasks[0].value:null,fngPayload=tasks[1].status==="fulfilled"?tasks[1].value:null;
   const value=normalizeExternalFactors(globalPayload,fngPayload,new Date().toISOString());
