@@ -228,7 +228,7 @@ async function loadCandles(market,timeframe="5m",limit=500){
 }
 let externalCache={at:0,value:null},externalFlight=null;
 let listingsCache={at:0,value:[]},listingsFlight=null;
-function cleanRssText(value){return String(value||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,\x27"\x27).replace(/&apos;/g,\x27\x27\x27).trim();}
+function cleanRssText(value){const dq=String.fromCharCode(34),sq=String.fromCharCode(39);return String(value||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,dq).replace(/&apos;/g,sq).trim();}
 async function loadGlobalContext(){
  if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
  if(externalFlight)return externalFlight;
