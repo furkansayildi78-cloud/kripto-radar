@@ -1,5 +1,5 @@
 const {normalizeExternalFactors}=require("./externalFactors");
-const {normalizeYahooChart,normalizeWhaleFeed}=require("./marketContext");
+const {normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeLiquidations}=require("./marketContext");
 const {calculateOrderBook}=require("./orderbook");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
@@ -244,6 +244,8 @@ async function loadNewListings(){
  })();try{return await listingsFlight;}finally{listingsFlight=null;}
 }
 const onchainWhaleCache=new Map();
+const publicWhaleCache=new Map();let liquidationCache=null;
+async function loadMarketLiquidations(){if(liquidationCache&&Date.now()-liquidationCache.at<60000)return liquidationCache.value;try{const payload=await json("https://coinlobster.com/api/public/liquidations");const value=normalizeLiquidations(payload);liquidationCache={at:Date.now(),value};return value;}catch(e){return{ready:false,reason:"Tasfiye verisi alınamadı: "+e.message,source:"CoinLobster"};}}
 async function loadWhaleActivity(market){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"Market bilgisi eksik."};
  const coin=String(market.base_asset).toUpperCase(),cacheKey=coin,old=onchainWhaleCache.get(cacheKey);
@@ -252,7 +254,7 @@ async function loadWhaleActivity(market){
   try{const payload=await json("https://coinlobster.com/api/public/onchain-whales");onchain=normalizeWhaleFeed(payload,coin);onchainWhaleCache.set(cacheKey,{at:Date.now(),value:onchain});}
   catch(e){onchain={ready:false,reason:"On-chain balina kaynağına erişilemedi: "+e.message,source:"CoinLobster"};}
  }
- let exchangeFlow={ready:false,reason:"Seçili borsada toplu işlem akışı desteklenmiyor."};
+ let exchangeFlow={ready:false,reason:"Seçili borsada toplu işlem akışı desteklenmiyor."};let exchangeWhales=publicWhaleCache.get(cacheKey)?.value||null;if(!exchangeWhales){try{const payload=await json("https://coinlobster.com/api/public/crypto-whales");exchangeWhales=normalizeExchangeWhales(payload,coin);publicWhaleCache.set(cacheKey,{at:Date.now(),value:exchangeWhales});}catch(e){exchangeWhales={ready:false,reason:"Genel borsa balina akışı alınamadı: "+e.message};}}
  if(market.market_type==="spot"&&["BINANCE","BINANCE_TR"].includes(market.exchangeCode)){
   const symbol=coin+String(market.quote_asset).toUpperCase(),host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://data-api.binance.vision";
   try{
@@ -261,7 +263,7 @@ async function loadWhaleActivity(market){
    exchangeFlow={ready:true,source:market.exchangeCode+" public aggregated trades",symbol,threshold,quote:market.quote_asset,count:large.length,largeTrades:large,buyNotional:large.filter(x=>!x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),sellNotional:large.filter(x=>x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),limitations:["Bu kayıtlar gerçekleşmiş büyük borsa işlemleridir; zincir üstü cüzdan/kimlik değildir.","Son 1000 toplu işlem taranır; eşik kotasyon para birimindedir."]};
   }catch(e){exchangeFlow={ready:false,reason:"Büyük borsa işlemleri alınamadı: "+e.message};}
  }
- return{ready:!!(onchain?.count||exchangeFlow?.ready),coin,onchain,exchangeFlow,source:"CoinLobster on-chain + seçili borsanın işlem akışı",limitations:["On-chain DEX swap verisi yalnızca Ethereum, Base ve Arbitrum kapsar; diğer ağlarda veri yoktur.","Borsaya transfer tek başına alım/satım kararı değildir; cüzdan kimliği ve işlem amacı kesin kabul edilmez.","Ücretsiz CoinLobster akışı gecikmeli/sınırlı olabilir; verinin zamanı ekranda ayrıca gösterilmelidir."]};
+ return{ready:!!(onchain?.count||exchangeFlow?.ready||exchangeWhales?.count),coin,onchain,exchangeWhales,exchangeFlow,source:"CoinLobster on-chain + seçili borsanın işlem akışı",limitations:["On-chain DEX swap verisi yalnızca Ethereum, Base ve Arbitrum kapsar; diğer ağlarda veri yoktur.","Borsaya transfer tek başına alım/satım kararı değildir; cüzdan kimliği ve işlem amacı kesin kabul edilmez.","Ücretsiz CoinLobster akışı gecikmeli/sınırlı olabilir; verinin zamanı ekranda ayrıca gösterilmelidir."]};
 }
 const derivativesCache=new Map();
 async function loadDerivativesContext(market){
@@ -284,4 +286,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadDerivativesContext,sameTickerSnapshot,tickerMap};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap};
