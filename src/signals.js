@@ -3,8 +3,16 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const closeOf=c=>n(c.close_price??c.close??c.c);
 const ema=(values,period)=>{if(!values.length)return[];const k=2/(period+1),out=[n(values[0])];for(let i=1;i<values.length;i++)out.push(n(values[i])*k+out[i-1]*(1-k));return out;};
-function rsi(values,period=14){if(values.length<period+1)return null;let gains=0,losses=0;for(let i=values.length-period;i<values.length;i++){const d=n(values[i])-n(values[i-1]);if(d>0)gains+=d;else losses-=d;}if(losses===0)return gains===0?50:100;return 100-100/(1+gains/losses);}
-function macd(values){if(values.length<35)return null;const fast=ema(values,12),slow=ema(values,26),line=values.map((_,i)=>fast[i]-slow[i]),signal=ema(line.slice(-9),9);return{line:line.at(-1),signal:signal.at(-1),histogram:line.at(-1)-signal.at(-1)};}
+function rsi(values,period=14){
+ if(values.length<period+1)return null;
+ let gain=0,loss=0;
+ for(let i=1;i<=period;i++){const d=n(values[i])-n(values[i-1]);if(d>0)gain+=d;else loss-=d;}
+ let avgGain=gain/period,avgLoss=loss/period;
+ for(let i=period+1;i<values.length;i++){const d=n(values[i])-n(values[i-1]);avgGain=(avgGain*(period-1)+Math.max(0,d))/period;avgLoss=(avgLoss*(period-1)+Math.max(0,-d))/period;}
+ if(avgLoss===0)return avgGain===0?50:100;
+ return 100-100/(1+avgGain/avgLoss);
+}
+function macd(values){if(values.length<35)return null;const fast=ema(values,12),slow=ema(values,26),line=values.map((_,i)=>fast[i]-slow[i]),signal=ema(line,9);return{line:line.at(-1),signal:signal.at(-1),histogram:line.at(-1)-signal.at(-1)};}
 function calculateSignal(candles=[],timeframe="5m",options={}){
  const continuity=latestContinuousCandles(candles,timeframe);
  const valid=continuity.candles.filter(c=>closeOf(c)>0),closes=valid.map(closeOf);
