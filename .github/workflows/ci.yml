@@ -30,11 +30,17 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleRelease
-      - name: Upload Android APK
+          ./gradlew --no-daemon clean assembleRelease
+      - name: Verify APK contains the JavaScript bundle
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -E 'assets/index.android.bundle'
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --verbose "$APK"
+      - name: Upload verified Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: kripto-radar-android-apk
+          name: kripto-radar-standalone-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
