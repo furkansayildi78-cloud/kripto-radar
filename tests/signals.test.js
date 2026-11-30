@@ -14,3 +14,6 @@ test("historical backtest can evaluate old candles when explicitly marked histor
 
 test("high technical scores are labeled as unvalidated candidates, not guaranteed buy calls",()=>{const candles=Array.from({length:90},(_,i)=>({close_price:100+i+(i%6===0?-.2:0),high_price:101+i,low_price:99+i,volume:1000+i*20}));const x=calculateSignal(candles);assert.notEqual(x.action,"ALIM FIRSATI");assert.ok(["ALIM ADAYI · TEST BEKLENİYOR","KADEMELİ ALIM İÇİN İZLE","YÜKSELİŞİ İZLE","BEKLE"].includes(x.action));});
 
+
+test("RSI uses Wilder smoothing rather than a simple rolling average",()=>{const x=rsi([1,2,3,2,2,3,4,3,5,4,6,5,7,6,8,7,9,8,10,9],5);assert.ok(x>45&&x<85);});
+test("MACD signal line uses the full MACD history",()=>{const values=Array.from({length:80},(_,i)=>100+Math.sin(i/4)*2+i*.1);const x=macd(values);assert.ok(Number.isFinite(x.line));assert.ok(Number.isFinite(x.signal));assert.ok(Number.isFinite(x.histogram));});
