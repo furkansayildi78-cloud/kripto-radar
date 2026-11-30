@@ -1,6 +1,7 @@
 const {largestContinuousCandles}=require("./candles");
 const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const optionNumber=(options,key,fallback)=>options[key]===undefined||options[key]===null||options[key]===""?fallback:n(options[key]);
 const closeOf=c=>n(c.close_price??c.close??c.c);
 const openOf=c=>n(c.open_price??c.open??c.close_price??c.close??c.c);
 const highOf=c=>n(c.high_price??c.high??c.h??Math.max(openOf(c),closeOf(c)));
@@ -20,11 +21,11 @@ function runSignalBacktest(candles=[],options={}){
  const continuity=largestContinuousCandles(candles,timeframe);
  candles=continuity.candles;
  const initialCapital=Math.max(1,n(options.initialCapital)||10000);
- const riskPct=clamp(n(options.riskPercent)||0.5,0.1,5)/100;
- const fee=clamp(n(options.feePercent) || 0.1,0,1)/100;
- const slip=clamp(n(options.slippagePercent) || 0.05,0,2)/100;
- const stopAtr=clamp(n(options.stopAtr)||1.4,0.5,5);
- const targetR=clamp(n(options.targetR)||2,1,6);
+ const riskPct=clamp(optionNumber(options,"riskPercent",0.5),0.1,5)/100;
+ const fee=clamp(optionNumber(options,"feePercent",0.1),0,1)/100;
+ const slip=clamp(optionNumber(options,"slippagePercent",0.05),0,2)/100;
+ const stopAtr=clamp(optionNumber(options,"stopAtr",1.4),0.5,5);
+ const targetR=clamp(optionNumber(options,"targetR",2),1,6);
  const entryMode=options.entryMode==="watch"?"watch":"strict";
  const byTime=new Map();
  for(let i=0;i<(candles||[]).length;i++){
