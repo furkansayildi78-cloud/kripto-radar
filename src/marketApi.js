@@ -228,6 +228,7 @@ async function loadCandles(market,timeframe="5m",limit=500){
 }
 let externalCache={at:0,value:null},externalFlight=null;
 let listingsCache={at:0,value:[]},listingsFlight=null;
+function cleanRssText(value){return String(value||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,\x27"\x27).replace(/&apos;/g,\x27\x27\x27).trim();}
 async function loadGlobalContext(){
  if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
  if(externalFlight)return externalFlight;
@@ -245,7 +246,7 @@ async function loadGlobalContext(){
   urls.forEach(([name],i)=>{const r=tasks[i+2];if(r.status==="fulfilled"){const x=normalizeYahooChart(r.value,name);if(x)value.macro.push(x);else value.errors.push({source:name,error:"Geçerli gözlem bulunamadı."});}else value.errors.push({source:name,error:String(r.reason?.message||r.reason)});});
   const fed=tasks[6];
   if(fed.status==="fulfilled"){
-   const xml=String(fed.value||"");const entries=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,8).map(m=>{const block=m[1],clean=v=>String(v||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,\x27"\x27).replace(/&apos;/g,\x27\x27\x27).trim(),title=clean(block.match(/<title>([\s\S]*?)<\/title>/i)?.[1]),link=clean(block.match(/<link>([\s\S]*?)<\/link>/i)?.[1]),date=clean(block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1]);return title?{title,link:link||null,publishedAt:date||null,source:"Federal Reserve"}:null;}).filter(Boolean);
+   const xml=String(fed.value||"");const entries=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,8).map(m=>{const block=m[1],title=cleanRssText(block.match(/<title>([\s\S]*?)<\/title>/i)?.[1]),link=cleanRssText(block.match(/<link>([\s\S]*?)<\/link>/i)?.[1]),date=cleanRssText(block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1]);return title?{title,link:link||null,publishedAt:date||null,source:"Federal Reserve"}:null;}).filter(Boolean);
    value.fedUpdates=entries;
   }else{value.fedUpdates=[];value.errors.push({source:"Federal Reserve",error:String(fed.reason?.message||fed.reason)});}
   if(tasks[0].status==="rejected")value.errors.push({source:"CoinPaprika",error:String(tasks[0].reason?.message||tasks[0].reason)});
@@ -310,4 +311,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog};
+module.exports={cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog};
