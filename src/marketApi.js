@@ -5,6 +5,8 @@ const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cC
 const PAGE=1000;
 const CATALOG_TTL=5*60*1000;
 let catalogCache=new Map();
+const tickerCache=new Map();
+const TICKER_TTL=20000;
 let lastLiveHealth={lastUpdated:null,ageMinutes:null,isLive:false,sources:[],errors:[]};
 async function rest(path,signal){
  if(!BASE||!KEY)throw new Error("Supabase ayarları eksik: EXPO_PUBLIC_SUPABASE_URL ve EXPO_PUBLIC_SUPABASE_ANON_KEY.");
@@ -51,6 +53,8 @@ function tickerMap(code,type,data){
  return out;
 }
 async function fetchExchange(code,type){
+ const cacheKey=code+"|"+type,now=Date.now(),cached=tickerCache.get(cacheKey);
+ if(cached&&now-cached.at<TICKER_TTL)return cached.data;
  let data;
  if(code==="BINANCE")data=await json(type==="futures"?"https://fapi.binance.com/fapi/v1/ticker/24hr":"https://api.binance.com/api/v3/ticker/24hr");
  else if(code==="BINANCE_TR"){if(type!=="spot")throw new Error("Binance TR yalnızca spot destekler.");data=await json("https://api.binance.me/api/v3/ticker/24hr");}
@@ -59,9 +63,13 @@ async function fetchExchange(code,type){
  else if(code==="KUCOIN"){if(type==="spot"){const x=await json("https://api.kucoin.com/api/v1/market/allTickers");if(x.code!=="200000")throw new Error("KuCoin: "+x.msg);data=x.data?.ticker??[];}else{const x=await json("https://api-futures.kucoin.com/api/v1/contracts/active");if(x.code!=="200000")throw new Error("KuCoin Futures: "+x.msg);data=(x.data??[]).filter(t=>t.status==="Open"&&t.quoteCurrency==="USDT"&&t.settleCurrency==="USDT"&&t.expireDate==null);}}
  else if(code==="GATEIO"){data=await json(type==="spot"?"https://api.gateio.ws/api/v4/spot/tickers":"https://api.gateio.ws/api/v4/futures/usdt/tickers");}
  else throw new Error("Desteklenmeyen borsa: "+code);
- return tickerMap(code,type,data);
+ const mapped=tickerMap(code,type,data);tickerCache.set(cacheKey,{at:Date.now(),data:mapped});return mapped;
 }
-function sameTickerSnapshot(a,b){return a.code!==b.code&&a.pd.price===b.pd.price&&a.pd.change_24h===b.pd.change_24h&&a.pd.volume_24h===b.pd.volume_24h;}
+function sameTickerSnapshot(a,b){
+ if(!a?.pd||!b?.pd)return false;
+ const p=Math.abs(a.pd.price-b.pd.price)/Math.max(a.pd.price,b.pd.price,1e-12);
+ return a.code!==b.code&&p<0.0005;
+}
 async function fetchCatalog({limit,marketType,quote}){
  const cacheKey=[limit,marketType,quote].join("|"),now=Date.now(),cached=catalogCache.get(cacheKey);
  if(cached&&now-cached.at<CATALOG_TTL)return cached.rows;
@@ -77,12 +85,8 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  for(const x of chosen){const code=x.exchanges?.code,type=x.market_type;if(!code)continue;const key=code+"|"+type;if(!groups.has(key))groups.set(key,{code,type});}
  const prices=new Map(),sources=[],errors=[];
  await Promise.all([...groups.values()].map(async g=>{try{const m=await fetchExchange(g.code,g.type);for(const [k,v] of m)prices.set(g.code+"|"+g.type+"|"+k,v);sources.push(g.code+" "+g.type);}catch(e){errors.push({exchange:g.code,marketType:g.type,error:e.message});}}));
- const identicalSources=new Set();
- const grouped=new Map();
- for(const x of chosen){const code=x.exchanges?.code||"?";const key=x.market_type+"|"+x.base_asset+"|"+x.quote_asset;const pd=prices.get(code+"|"+x.market_type+"|"+canonical(x.base_asset,x.quote_asset,x.market_type));if(!pd)continue;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push({code,pd});}
- for(const [key,items] of grouped){if(items.length<2)continue;for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(sameTickerSnapshot(a,b)){identicalSources.add(key+"|"+a.code);identicalSources.add(key+"|"+b.code);}}}
  const needle=search.trim().toLowerCase();
- const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const raw=prices.get(code+"|"+x.market_type+"|"+key)||null;const duplicate=identicalSources.has(x.market_type+"|"+x.base_asset+"|"+x.quote_asset+"|"+code);const priceData=duplicate?null:raw;return {...x,priceData,dataQuality:duplicate?"ŞÜPHELİ · başka borsa verisiyle birebir aynı":priceData?"BORSA API":"VERİ YOK",exchangeCode:code,dataSource:priceData?.source||null};});
+ const rows=chosen.filter(x=>(quote==="Tümü"||x.quote_asset===quote)&&(!needle||`${x.base_asset} ${x.symbol}`.toLowerCase().includes(needle))).map(x=>{const code=x.exchanges?.code||"?";const key=canonical(x.base_asset,x.quote_asset,x.market_type);const raw=prices.get(code+"|"+x.market_type+"|"+key)||null;const priceData=raw;return {...x,priceData,dataQuality:priceData?"BORSA API":"VERİ YOK",exchangeCode:code,dataSource:priceData?.source||null};});
  const valid=rows.filter(x=>x.priceData?.price>0).length;
  const now=new Date().toISOString();
  lastLiveHealth={lastUpdated:now,ageMinutes:0,isLive:valid>0&&errors.length===0&&valid===rows.length,isPartial:valid>0&&(errors.length>0||valid<rows.length),sources:[...new Set(sources)],errors,liveMarkets:valid,requestedMarkets:rows.length};
@@ -198,7 +202,7 @@ async function loadCandles(market,timeframe="5m",limit=500){
  if(!rows.length)throw new Error("Borsa bu market ve zaman aralığı için kapanmış mum döndürmedi.");
  candleCache.set(key,{at:Date.now(),rows});return rows;
 }
-let externalCache={at:0,value:null},externalFlight=null;
+let externalCache={at:0,value:null},externalFlight=null;\nlet listingsCache={at:0,value:[]},listingsFlight=null;
 async function loadGlobalContext(){
  if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
  if(externalFlight)return externalFlight;
@@ -220,5 +224,29 @@ async function loadGlobalContext(){
  try{return await externalFlight;}finally{externalFlight=null;}
 }
 
+async function loadNewListings(){
+ if(listingsCache.at&&Date.now()-listingsCache.at<10*60*1000)return listingsCache.value;
+ if(listingsFlight)return listingsFlight;
+ listingsFlight=(async()=>{
+  try{
+   const coins=await json("https://api.coinpaprika.com/v1/coins");
+   const value=(coins||[]).filter(x=>x.is_new===true||x.is_active===true&&x.first_data_at&&Date.now()-Date.parse(x.first_data_at)<30*86400000).slice(0,100).map(x=>({id:x.id,name:x.name,symbol:x.symbol,rank:x.rank,isNew:!!x.is_new,firstDataAt:x.first_data_at||null,source:"CoinPaprika"}));
+   listingsCache={at:Date.now(),value};return value;
+  }catch(e){return {ready:false,error:e.message,source:"CoinPaprika"};}
+ })();try{return await listingsFlight;}finally{listingsFlight=null;}
+}
+async function loadWhaleActivity(market){
+ if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"Market bilgisi eksik."};
+ if(market.market_type!=="spot"||!["BINANCE","BINANCE_TR"].includes(market.exchangeCode))return{ready:false,reason:"Büyük işlem akışı şu anda Binance spot paritelerinde kullanılabilir; bu veri cüzdan hareketi değil, borsada gerçekleşmiş büyük işlemdir."};
+ const symbol=String(market.base_asset).toUpperCase()+String(market.quote_asset).toUpperCase();
+ const host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://api.binance.com";
+ try{
+  const trades=await json(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(symbol)+"&limit=1000");
+  const px=Number(market.priceData?.price)||0;
+  const threshold=market.quote_asset==="TRY"?1000000:100000;
+  const large=(trades||[]).map(t=>({price:Number(t.p),quantity:Number(t.q),quoteValue:Number(t.p)*Number(t.q),time:Number(t.T),buyerIsMaker:!!t.m})).filter(t=>t.quoteValue>=threshold).sort((a,b)=>b.time-a.time).slice(0,30);
+  return{ready:true,source:market.exchangeCode+" public aggregated trades",symbol,threshold,quote:market.quote_asset,count:large.length,largeTrades:large,buyNotional:large.filter(x=>!x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),sellNotional:large.filter(x=>x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),limitations:["Bu kayıtlar gerçekleşmiş büyük borsa işlemleridir; zincir üstü cüzdan/kimlik veya kesin balina tespiti değildir.","İşlem büyüklüğü eşiği kotasyon para birimindedir; TRY ve USDT eşikleri farklıdır.","Yalnızca son 1000 toplu işlem taranır."]};
+ }catch(e){return{ready:false,reason:"Büyük işlem verisi alınamadı: "+e.message};}
+}
 async function loadHealth(){return lastLiveHealth;}
-module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,sameTickerSnapshot};
+module.exports={loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,sameTickerSnapshot};
