@@ -32,7 +32,7 @@ function tickerMap(code,type,data){
  const out=new Map();
  const put=(key,p)=>{if(key&&num(p.price)>0)out.set(key,{price:num(p.price),change_24h:num(p.change),volume_24h:num(p.volume),high_24h:num(p.high),low_24h:num(p.low),source:code,fetchedAt:new Date().toISOString()});};
  if(code==="BINANCE"||code==="BINANCE_TR"){
-  for(const t of data??[])put(type==="futures"?canonical(t.symbol.replace(/USDT$/,""),"USDT",type):canonical(t.symbol.replace(/(USDT|USDC|TRY)$/,""),t.symbol.match(/(USDT|USDC|TRY)$/)?.[0]||"USDT",type),{price:t.lastPrice,change:t.priceChangePercent,volume:t.quoteVolume,high:t.highPrice,low:t.lowPrice});
+  for(const t of data??[]){const symbol=String(t.symbol||"").toUpperCase();let base,quote;if(type==="futures"){if(!symbol.endsWith("USDT"))continue;base=symbol.slice(0,-4);quote="USDT";}else{quote=["USDT","USDC","TRY"].find(q=>symbol.endsWith(q));if(!quote)continue;base=symbol.slice(0,-quote.length);}if(!base)continue;put(canonical(base,quote,type),{price:t.lastPrice,change:t.priceChangePercent,volume:t.quoteVolume,high:t.highPrice,low:t.lowPrice});}
  }else if(code==="BYBIT"){
   for(const t of data??[])put(type==="futures"?canonical(t.symbol.replace(/USDT$/,""),"USDT",type):(()=>{const q=["USDT","USDC","TRY"].find(x=>t.symbol.endsWith(x))||"USDT";return canonical(t.symbol.slice(0,-q.length),q,type);})(),{price:t.lastPrice,change:num(t.price24hPcnt)*100,volume:t.turnover24h,high:t.highPrice24h,low:t.lowPrice24h});
  }else if(code==="OKX"){
