@@ -197,7 +197,7 @@ async function loadCandles(market,timeframe="5m",limit=500){
  if(!market?.id||!market?.exchangeCode||!market?.base_asset||!market?.quote_asset)throw new Error("Grafik için borsa ve market bilgileri eksik.");
  if(!candleIntervalMs[timeframe])throw new Error("Desteklenmeyen zaman aralığı: "+timeframe);
  const safeLimit=Math.max(1,Math.min(500,Number(limit)||250)),key=[market.exchangeCode,market.market_type,market.symbol,timeframe,safeLimit].join("|"),now=Date.now(),cached=candleCache.get(key);
- if(cached&&now-cached.at<15000)return cached.rows;
+ if(cached&&now-cached.at<60000)return cached.rows;
  const rows=await fetchExchangeCandles(market,timeframe,safeLimit);
  if(!rows.length)throw new Error("Borsa bu market ve zaman aralığı için kapanmış mum döndürmedi.");
  candleCache.set(key,{at:Date.now(),rows});return rows;
