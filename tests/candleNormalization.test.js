@@ -4,8 +4,6 @@ const {normalizeCandles}=require("../src/marketApi");
 
 const interval=300000;
 const openTime=Date.now()-10*interval;
-const iso=(rows)=>rows.map(x=>({time:Date.parse(x.candle_open_time),open:x.open_price,high:x.high_price,low:x.low_price,close:x.close_price}));
-
 test("KuCoin futures candle timestamps are seconds converted to milliseconds",()=>{
  const seconds=Math.floor(openTime/1000);
  const rows=normalizeCandles("KUCOIN","futures",[[seconds,"100","105","99","103","10","1030"]],interval,1);
@@ -30,7 +28,7 @@ test("Binance candle timestamps are already milliseconds and are not rescaled",(
 
 test("open, malformed, and impossible OHLC candles are excluded",()=>{
  const rows=normalizeCandles("BINANCE","spot",[
-  [Date.now()-interval,"100","105","99","103","10","0","0",1],
+  [Date.now(),"100","105","99","103","10","0","0",1],
   [openTime,"100","98","99","103","10","0","0",1],
   ["bad","100","105","99","103","10","0","0",1]
  ],interval,1);
