@@ -184,8 +184,8 @@ async function fetchExchangeCandles(market,timeframe,limit){
  let rows=normalizeCandles(ex,type,raw,fetchMs,market.id);
  rows=rows.map(x=>({...x,market_id:Number(market.id),timeframe:fetchTf}));
  if(timeframe==="10m"){
-  const grouped=new Map();for(const x of rows){const bucket=Math.floor(Date.parse(x.candle_open_time)/intervalMs)*intervalMs;const k=String(bucket);const prev=grouped.get(k);if(!prev)grouped.set(k,{...x,timeframe:"10m",candle_open_time:new Date(bucket).toISOString()});else{prev.high_price=Math.max(prev.high_price,x.high_price);prev.low_price=Math.min(prev.low_price,x.low_price);prev.close_price=x.close_price;prev.volume+=x.volume;prev.quote_volume=(prev.quote_volume||0)+(x.quote_volume||0);}}
-  rows=[...grouped.values()];
+  const grouped=new Map(),rowsForBucket=new Map();for(const x of rows){const bucket=Math.floor(Date.parse(x.candle_open_time)/intervalMs)*intervalMs;const k=String(bucket);if(!rowsForBucket.has(k))rowsForBucket.set(k,[]);rowsForBucket.get(k).push(x);const prev=grouped.get(k);if(!prev)grouped.set(k,{...x,timeframe:"10m",candle_open_time:new Date(bucket).toISOString()});else{prev.high_price=Math.max(prev.high_price,x.high_price);prev.low_price=Math.min(prev.low_price,x.low_price);prev.close_price=x.close_price;prev.volume+=x.volume;prev.quote_volume=(prev.quote_volume||0)+(x.quote_volume||0);}}
+  rows=[...grouped.values()].filter(x=>{const bucket=Date.parse(x.candle_open_time);const sourceRows=rowsForBucket.get(String(bucket));return sourceRows?.length===2&&Date.parse(sourceRows[1].candle_open_time)-Date.parse(sourceRows[0].candle_open_time)===candleIntervalMs["5m"];});
  }
  return rows.slice(-limit);
 }
