@@ -12,3 +12,7 @@ test("weak volume and sell-heavy book block buy confirmation",()=>assert.equal(e
 test("very high volatility blocks trade confirmation",()=>assert.equal(evaluateTradeConfirmation({...signal,risk:"ÇOK YÜKSEK"},book,market,now).confirmed,false));
 test("sell candidate needs seller-side book confirmation",()=>{const s={...signal,action:"SATIŞ / RİSK AZALT",indicators:{volumeRatio:1.2}};assert.equal(evaluateTradeConfirmation(s,{...book,bidShare:42},market,now).confirmed,true);assert.equal(evaluateTradeConfirmation(s,book,market,now).confirmed,false);});
 test("non-candidate technical states never confirm",()=>assert.equal(evaluateTradeConfirmation({...signal,action:"YÜKSELİŞİ İZLE"},book,market,now).confirmed,false));
+
+test("extreme positive funding blocks a buy confirmation",()=>assert.equal(evaluateTradeConfirmation(signal,book,market,now,{ready:true,fundingRatePct:.1,openInterestChange5mPct:2}).confirmed,false));
+test("extreme negative funding blocks a sell confirmation",()=>{const s={...signal,action:"SATIŞ / RİSK AZALT"};assert.equal(evaluateTradeConfirmation(s,{...book,bidShare:40},market,now,{ready:true,fundingRatePct:-.1,openInterestChange5mPct:2}).confirmed,false);});
+test("rapid open-interest expansion blocks both sides",()=>assert.equal(evaluateTradeConfirmation(signal,book,market,now,{ready:true,fundingRatePct:0,openInterestChange5mPct:22}).confirmed,false));
