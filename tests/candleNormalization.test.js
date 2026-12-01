@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {normalizeCandles}=require("../src/marketApi");
+const {normalizeCandles,extractBinanceTrCandles}=require("../src/marketApi");
 
 const interval=300000;
 const openTime=Date.now()-10*interval;
@@ -39,4 +39,14 @@ test("Gate.io futures candle object timestamps are normalized from seconds",()=>
  const rows=normalizeCandles("GATEIO","futures",[{t:seconds,o:"100",h:"105",l:"99",c:"103",v:"10",sum:"1030"}],interval,1);
  assert.equal(rows.length,1);
  assert.equal(Date.parse(rows[0].candle_open_time),seconds*1000);
+});
+
+test("Binance TR candle envelope accepts numeric and string zero codes",()=>{
+ const row=[openTime,"100","105","99","103","10",String(openTime+interval-1),"1030",12];
+ assert.deepEqual(extractBinanceTrCandles({code:0,msg:"success",data:[row]}),[row]);
+ assert.deepEqual(extractBinanceTrCandles({code:"0",msg:"success",data:[row]}),[row]);
+});
+test("Binance TR candle envelope reports exchange error details",()=>{
+ assert.throws(()=>extractBinanceTrCandles({code:-1121,msg:"Invalid symbol"}),/Invalid symbol/);
+ assert.throws(()=>extractBinanceTrCandles({code:0,data:{}}),/geçersiz/);
 });
