@@ -164,6 +164,14 @@ async function fetchCandleJson(url){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{const r=await fetch(url,{headers:{Accept:"application/json"},signal:controller.signal});const body=await r.text();if(!r.ok)throw new Error("Borsa mum API HTTP "+r.status+": "+body.slice(0,180));try{return body?JSON.parse(body):[];}catch{throw new Error("Borsa mum API geçersiz JSON döndürdü.");}}finally{clearTimeout(timer);}
 }
+function extractBinanceTrCandles(payload){
+ if(!payload||Number(payload.code)!==0||!Array.isArray(payload.data)){
+  const code=payload?.code??"yanıt yok",message=payload?.msg||payload?.message||"mum listesi bulunamadı";
+  throw new Error("Binance TR mum API yanıtı geçersiz (code: "+code+"): "+message);
+ }
+ if(payload.data.some(row=>!Array.isArray(row)||row.length<6))throw new Error("Binance TR mum API beklenmeyen mum satırı döndürdü.");
+ return payload.data;
+}
 function normalizeCandles(ex,type,raw,intervalMs,marketId){
  const rows=(raw||[]).map(c=>{
   if(ex==="BINANCE"||ex==="BINANCE_TR")return{t:+c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],q:+c[7]||0,n:+c[8]||0};
@@ -189,7 +197,7 @@ async function fetchExchangeCandles(market,timeframe,limit){
   const path=type==="futures"?"/fapi/v1/klines":ex==="BINANCE_TR"?"/api/v1/klines":"/api/v3/klines";
   const binanceInterval=fetchTf; // Binance spot/TR klines use 1m, 5m, 15m, 1h, 4h, 1d; numeric intervals belong to other exchange APIs.
   const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
-  if(ex==="BINANCE_TR"){if(p?.code!==0||!Array.isArray(p.data))throw new Error("Binance TR mum yanıtı doğrulanamadı.");raw=p.data;}else raw=p;
+  if(ex==="BINANCE_TR")raw=extractBinanceTrCandles(p);else raw=p;
  }else if(ex==="BYBIT"){
   const p=await fetchCandleJson("https://api.bybit.com/v5/market/kline?category="+(type==="spot"?"spot":"linear")+"&symbol="+encodeURIComponent(symbol)+"&interval="+(fetchTf==="1d"?"D":apiInterval)+"&limit="+count);
   if(p.retCode!==0)throw new Error("Bybit mum API: "+p.retMsg);raw=p.result?.list||[];
@@ -312,4 +320,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
