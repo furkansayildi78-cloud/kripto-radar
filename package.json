@@ -1,1 +1,22 @@
-{"name":"kripto-radar","version":"1.0.1","private":true,"main":"node_modules/expo/AppEntry.js","scripts":{"start":"expo start","test":"node --test tests/*.test.js","check":"node --check src/signals.js && node --check src/marketApi.js && node --check src/markets.js && node --check src/backtest.js && node --check src/intelligence.js && node --check supabase/functions/market-candles-query/aggregate.mjs && node --check src/candles.js && node --check src/orderbook.js && node --check src/externalFactors.js","bundle:android":"expo export --platform android"},"dependencies":{"@react-native-async-storage/async-storage":"2.2.0","@supabase/supabase-js":"^2.90.0","expo":"~58.0.0","expo-status-bar":"~3.0.9","react":"19.3.0","react-native":"0.88.0","react-native-safe-area-context":"^5.6.2"}}
+{
+  "name": "kripto-radar",
+  "version": "1.0.1",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check src/signals.js && node --check src/signalValidation.js && node --check src/marketApi.js && node --check src/markets.js && node --check src/backtest.js && node --check src/intelligence.js && node --check supabase/functions/market-candles-query/aggregate.mjs && node --check src/candles.js && node --check src/orderbook.js && node --check src/externalFactors.js && node --check src/marketContext.js",
+    "bundle:android": "expo export --platform android"
+  },
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.90.0",
+    "expo": "~58.0.0",
+    "expo-status-bar": "~3.0.9",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-safe-area-context": "^5.6.2",
+    "expo-notifications": "~58.1.10"
+  }
+}
