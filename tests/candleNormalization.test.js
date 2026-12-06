@@ -46,6 +46,7 @@ test("Binance TR candle envelope accepts numeric and string zero codes",()=>{
  assert.deepEqual(extractBinanceTrCandles({code:0,msg:"success",data:[row]}),[row]);
  assert.deepEqual(extractBinanceTrCandles({code:"0",msg:"success",data:[row]}),[row]);
 });
+test("Binance TR accepts raw Binance-compatible kline arrays",()=>{const row=[openTime,"100","105","99","103","10",String(openTime+interval-1),"1030",12];assert.deepEqual(extractBinanceTrCandles([row]),[row]);});
 test("Binance TR candle envelope reports exchange error details",()=>{
  assert.throws(()=>extractBinanceTrCandles({code:-1121,msg:"Invalid symbol"}),/Invalid symbol/);
  assert.throws(()=>extractBinanceTrCandles({code:0,data:{}}),/geçersiz/);
