@@ -51,3 +51,5 @@ test("coin detail displays chronological out-of-sample backtest metrics",()=>{
 });
 
 test("detail hides directional entry and targets when the market status is wait",()=>{assert.ok(source.includes("buyScenario||sellScenario?"));assert.ok(source.includes("Henüz AL/SAT yönünde yeterli teknik teyit yok"));assert.ok(source.includes("İşlem giriş ve hedef planı gösterilmiyor"));});
+
+test("selected coin renders the Detail element instead of a plain object child",()=>{assert.ok(source.includes("{selected?Detail:<>"));assert.ok(!source.includes("{selected?{Detail}:<>"));});
