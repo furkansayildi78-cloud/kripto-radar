@@ -167,6 +167,38 @@ async function fetchCandleJson(url){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{const r=await fetch(url,{headers:{Accept:"application/json"},signal:controller.signal});const body=await r.text();if(!r.ok)throw new Error("Borsa mum API HTTP "+r.status+": "+body.slice(0,180));try{return body?JSON.parse(body):[];}catch{throw new Error("Borsa mum API geçersiz JSON döndürdü.");}}finally{clearTimeout(timer);}
 }
+let binanceTrSymbolsCache={at:0,types:new Map()};
+async function getBinanceTrSymbolTypes(){
+ if(binanceTrSymbolsCache.types.size&&Date.now()-binanceTrSymbolsCache.at<5*60*1000)return binanceTrSymbolsCache.types;
+ const payload=await fetchCandleJson("https://www.binance.tr/open/v1/common/symbols");
+ if(Number(payload?.code)!==0||!Array.isArray(payload?.data?.list))throw new Error("Binance TR sembol türleri alınamadı: "+(payload?.msg||"beklenmeyen sembol listesi"));
+ const types=new Map();
+ for(const item of payload.data.list){const base=String(item.baseAsset||"").toUpperCase(),quote=String(item.quoteAsset||"").toUpperCase();if(base&&quote)types.set(base+"/"+quote,Number(item.type));}
+ binanceTrSymbolsCache={at:Date.now(),types};return types;
+}
+function binanceTrKlineCandidates(market,symbolType){
+ const base=String(market.base_asset||"").toUpperCase(),quote=String(market.quote_asset||"").toUpperCase(),compact=base+quote,underscored=base+"_"+quote;
+ const main={url:"https://api.binance.me/api/v1/klines",symbol:compact,route:"MAIN"};
+ const next={url:"https://cloudme-tr.2meta.app/api/v1/klines",symbol:underscored,route:"NEXTME"};
+ return Number(symbolType)===1?[main,next]:[next,main];
+}
+async function fetchBinanceTrCandles(market,interval,limit){
+ let symbolTypes=null,metadataError=null;
+ try{symbolTypes=await getBinanceTrSymbolTypes();}catch(e){metadataError=e?.message||String(e);}
+ const pair=String(market.base_asset).toUpperCase()+"/"+String(market.quote_asset).toUpperCase();
+ const symbolType=symbolTypes?.get(pair);
+ const candidates=binanceTrKlineCandidates(market,symbolType);
+ const errors=[];
+ for(const candidate of candidates){
+  try{
+   const payload=await fetchCandleJson(candidate.url+"?symbol="+encodeURIComponent(candidate.symbol)+"&interval="+encodeURIComponent(interval)+"&limit="+limit);
+   const rows=extractBinanceTrCandles(payload);
+   if(rows.length)return{rows,route:candidate.route,symbolType:symbolType??null};
+   errors.push(candidate.route+": boş mum listesi");
+  }catch(e){errors.push(candidate.route+": "+(e?.message||String(e)));}
+ }
+ throw new Error("Binance TR mum verisi alınamadı ("+pair+"). "+errors.join(" | ")+(metadataError?" · Sembol türü bilgisi: "+metadataError:""));
+}
 function extractBinanceTrCandles(payload){
  // Binance TR's docs describe an envelope; the public kline route may return
  // Binance-compatible raw arrays too. Accept both, but reject malformed/error payloads.
@@ -205,20 +237,8 @@ async function fetchExchangeCandles(market,timeframe,limit){
   const path=type==="futures"?"/fapi/v1/klines":ex==="BINANCE_TR"?"/api/v1/klines":"/api/v3/klines";
   const binanceInterval=fetchTf; // Binance spot/TR klines use 1m, 5m, 15m, 1h, 4h, 1d; numeric intervals belong to other exchange APIs.
   if(ex==="BINANCE_TR"){
-   try{
-    const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
-    raw=extractBinanceTrCandles(p);
-   }catch(primaryError){
-    // Binance TR documents a separate host for Nextme/type-3 symbols.
-    // Retry only that documented route, preserving the underscore symbol form.
-    const alternateSymbol=String(market.base_asset).toUpperCase()+"_"+String(market.quote_asset).toUpperCase();
-    try{
-     const p=await fetchCandleJson("https://cloudme-tr.2meta.app/api/v1/klines?symbol="+encodeURIComponent(alternateSymbol)+"&interval="+binanceInterval+"&limit="+count);
-     raw=extractBinanceTrCandles(p);
-    }catch(alternateError){
-     throw new Error("Binance TR ana mum API: "+primaryError.message+" · Nextme yedek API: "+alternateError.message);
-    }
-   }
+   const result=await fetchBinanceTrCandles(market,binanceInterval,count);
+   raw=result.rows;
   }else{
    const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
    raw=p;
@@ -345,4 +365,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
