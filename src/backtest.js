@@ -41,7 +41,7 @@ function runSignalBacktest(candles=[],options={}){
  const trades=[];let buySignals=0,sellSignals=0,skippedSignals=0;
  const isBuy=action=>action==="ALIM ADAYI · TEST BEKLENİYOR"||action==="ALIM FIRSATI"||(entryMode==="watch"&&action==="KADEMELİ ALIM İÇİN İZLE");
  const isSell=action=>action==="SATIŞ / RİSK AZALT"||action==="SATIŞ BASKISI";
- const isShortEntry=action=>action==="SATIŞ / RİSK AZALT";
+ const isShortEntry=signal=>signal.action==="SATIŞ / RİSK AZALT"||(signal.action==="SATIŞ BASKISI"&&Number(signal.indicators?.ema9)<Number(signal.indicators?.ema21)&&Number(signal.indicators?.macd?.histogram)<0&&Number(signal.indicators?.momentumPct)<0);
  const allowShort=options.allowShort!==false;
  const updateDrawdown=mark=>{peak=Math.max(peak,mark);if(peak>0)maxDrawdown=Math.max(maxDrawdown,(peak-mark)/peak);};
  const closePosition=(rawExit,reason,index)=>{
@@ -66,7 +66,7 @@ function runSignalBacktest(candles=[],options={}){
    updateDrawdown(equity+unreal);
    continue;
   }
-  const buy=isBuy(signal.action),sell=allowShort&&isShortEntry(signal.action);
+  const buy=isBuy(signal.action),sell=allowShort&&isShortEntry(signal);
   if(isSell(signal.action))sellSignals++;
   if(!buy&&!sell)continue;
   if(buy)buySignals++;
