@@ -41,6 +41,7 @@ function runSignalBacktest(candles=[],options={}){
  const trades=[];let buySignals=0,sellSignals=0,skippedSignals=0;
  const isBuy=action=>action==="ALIM ADAYI · TEST BEKLENİYOR"||action==="ALIM FIRSATI"||(entryMode==="watch"&&action==="KADEMELİ ALIM İÇİN İZLE");
  const isSell=action=>action==="SATIŞ / RİSK AZALT"||action==="SATIŞ BASKISI";
+ const isShortEntry=action=>action==="SATIŞ / RİSK AZALT";
  const allowShort=options.allowShort!==false;
  const updateDrawdown=mark=>{peak=Math.max(peak,mark);if(peak>0)maxDrawdown=Math.max(maxDrawdown,(peak-mark)/peak);};
  const closePosition=(rawExit,reason,index)=>{
@@ -65,7 +66,7 @@ function runSignalBacktest(candles=[],options={}){
    updateDrawdown(equity+unreal);
    continue;
   }
-  const buy=isBuy(signal.action),sell=allowShort&&isSell(signal.action);
+  const buy=isBuy(signal.action),sell=allowShort&&isShortEntry(signal.action);
   if(isSell(signal.action))sellSignals++;
   if(!buy&&!sell)continue;
   if(buy)buySignals++;
