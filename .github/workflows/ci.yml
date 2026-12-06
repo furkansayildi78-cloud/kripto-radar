@@ -23,6 +23,8 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run check
+      - name: Verify live Binance TR STRK/TRY candles
+        run: node scripts/smoke-binance-tr-candles.mjs
       - run: npm run bundle:android
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
