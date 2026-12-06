@@ -49,7 +49,7 @@ function runSignalBacktest(candles=[],options={}){
   const fees=(position.quantity*position.entryFill+position.quantity*exitFill)*fee;
   const netPnl=gross-fees;equity+=netPnl;
   const netPct=position.entryNotional>0?netPnl/position.entryNotional*100:0;
-  trades.push({entryIndex:position.entryIndex,exitIndex:index,entryTime:timeOf(rows[position.entryIndex],position.entryIndex),exitTime:timeOf(rows[index],index),entry:position.entryFill,exit:exitFill,reason,quantity:position.quantity,netPnl,returnPercent:netPct,rMultiple:position.riskCash>0?netPnl/position.riskCash:0});
+  trades.push({side:position.side,entryIndex:position.entryIndex,exitIndex:index,entryTime:timeOf(rows[position.entryIndex],position.entryIndex),exitTime:timeOf(rows[index],index),entry:position.entryFill,exit:exitFill,reason,quantity:position.quantity,netPnl,returnPercent:netPct,rMultiple:position.riskCash>0?netPnl/position.riskCash:0});
   position=null;updateDrawdown(equity);
  };
  for(let i=30;i<rows.length-1;i++){
