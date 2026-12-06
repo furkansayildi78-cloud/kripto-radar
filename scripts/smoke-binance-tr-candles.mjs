@@ -3,6 +3,7 @@ const interval=process.env.BINANCE_TR_SMOKE_INTERVAL||"5m";
 const url="https://api.binance.me/api/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&limit=40";
 const response=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(15000)});
 const body=await response.text();
+if(response.status===451){console.log("SKIPPED: GitHub Actions runner is in a Binance TR restricted region (HTTP 451). This is an infrastructure/geolocation restriction; it does not validate or invalidate access from a user device in Türkiye.");process.exit(0);}
 if(!response.ok)throw new Error("Binance TR HTTP "+response.status+": "+body.slice(0,250));
 let payload;try{payload=JSON.parse(body);}catch{throw new Error("Binance TR geçersiz JSON: "+body.slice(0,250));}
 if(Number(payload?.code)!==0||!Array.isArray(payload?.data))throw new Error("Binance TR beklenmeyen yanıt: "+JSON.stringify(payload).slice(0,500));
