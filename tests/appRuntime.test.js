@@ -16,7 +16,7 @@ test("dashboard restores its scroll offset after opening and closing a coin deta
  assert.ok(source.includes("dashboardRestorePending=useRef(false)"));
  assert.ok(source.includes("contentOffset={{x:0,y:dashboardScrollY.current}}"));
  assert.ok(source.includes("dashboardScrollY.current=event.nativeEvent.contentOffset.y"));
- assert.ok(source.includes("if(dashboardRestorePending.current)dashboardScrollRef.current?.scrollTo"));
+ assert.ok(source.includes("if(dashboardRestorePending.current){dashboardScrollRef.current?.scrollTo"));
 });
 test("background refresh does not toggle the user pull-to-refresh spinner",()=>{
  assert.ok(source.includes("const refresh=async({manual=false}={})"));
