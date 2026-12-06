@@ -44,3 +44,4 @@ test("navigation marks dashboard position for restoration before leaving home or
  assert.ok(source.includes('if(tab==="Ana Sayfa"&&x!=="Ana Sayfa")dashboardRestorePending.current=true'));
  assert.ok(source.includes('if(tab==="Ana Sayfa")dashboardRestorePending.current=true;setSelected(x)'));
 });
+\ntest("coin detail displays chronological out-of-sample backtest metrics",()=>{assert.ok(source.includes("runWalkForwardBacktest"));assert.ok(source.includes("İleri dönem doğrulaması"));assert.ok(source.includes("oos.validation.netReturn"));});\n
