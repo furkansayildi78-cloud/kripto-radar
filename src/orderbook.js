@@ -10,7 +10,9 @@ function calculateOrderBook(bids=[],asks=[],fetchedAt=Date.now()){
  const total=bidDepth+askDepth;
  const bidShare=total>0?bidDepth/total*100:null;
  const spread=bestAsk-bestBid,mid=(bestAsk+bestBid)/2;
- const ageSeconds=Math.max(0,(Date.now()-Number(fetchedAt))/1000);
+ const ageMs=Date.now()-Number(fetchedAt);
+ if(!Number.isFinite(Number(fetchedAt))||ageMs< -5000)return{ready:false,reason:"Emir defteri zaman damgası geçersiz veya cihaz saatinden ileride."};
+ const ageSeconds=ageMs/1000;
  const pressure=bidShare==null?"VERİ YOK":bidShare>=60?"ALICI DERİNLİĞİ GÜÇLÜ":bidShare>=55?"ALICI TARAFI AĞIR":bidShare<=40?"SATICI DERİNLİĞİ GÜÇLÜ":bidShare<=45?"SATICI TARAFI AĞIR":"DENGEDE";
  return{ready:true,bestBid,bestAsk,spread,spreadPct:mid>0?spread/mid*100:null,bidDepth,askDepth,bidShare,askShare:bidShare==null?null:100-bidShare,imbalanceRatio:askDepth>0?bidDepth/askDepth:null,pressure,bidLevels:buy.length,askLevels:sell.length,ageSeconds,fetchedAt:new Date(Number(fetchedAt)).toISOString(),source:"Resmî borsa spot emir defteri · ilk 20 kademe",limitations:["Emirler iptal edilebilir; derinlik tek başına gerçekleşmiş işlem akışı değildir.","Tek snapshot spoofing/iceberg davranışlarını kanıtlamaz.","Balina cüzdan hareketlerini göstermez."]};
 }
