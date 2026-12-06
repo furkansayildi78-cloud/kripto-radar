@@ -32,11 +32,16 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  const orderBook=market.orderBook?.ready?market.orderBook:null,orderBookShare=orderBook?Number(orderBook.bidShare):null;
  let score=50+(trend?14:-14)+(momentum>0.2?8:momentum<-.2?-8:0)+(r<=35?8:r>=75?-12:r>=55?5:r<45?-5:0)+(macdHist>0?8:-8)+(volumeRatio==null?0:volumeRatio>=1.5?10:volumeRatio>=1?5:volumeRatio<.65?-7:0)+(closeLocation>=.7?5:closeLocation<=.3?-5:0)+(nearSupport?4:0)-(nearResistance?8:0)+(orderBookShare===null?0:orderBookShare>=60?6:orderBookShare<=40?-6:0);
  score=clamp(Math.round(score),0,100);
- const entryLow=Math.max(support,price-atr*.55),entryHigh=Math.min(resistance,price+atr*.15),stop=Math.min(price-atr*1.4,support-atr*.15),target1=Math.min(resistance>price?resistance:price+atr*1.5,price+atr*1.5),target2=Math.max(target1,price+atr*2.5);
- if(![atr,entryLow,entryHigh,stop,target1,target2,support,resistance].every(Number.isFinite)||atr<=0||entryLow>entryHigh||stop>=price||target1<=price||target2<target1){
+ const side=score<=38?"SHORT":"LONG";
+ const entryLow=side==="LONG"?Math.max(support,price-atr*.55):Math.max(support,price-atr*.15);
+ const entryHigh=side==="LONG"?Math.min(resistance,price+atr*.15):Math.min(resistance,price+atr*.55);
+ const stop=side==="LONG"?Math.min(price-atr*1.4,support-atr*.15):Math.max(price+atr*1.4,resistance+atr*.15);
+ const target1=side==="LONG"?Math.min(resistance>price?resistance:price+atr*1.5,price+atr*1.5):Math.max(support<price?support:price-atr*1.5,price-atr*1.5);
+ const target2=side==="LONG"?Math.max(target1,price+atr*2.5):Math.min(target1,price-atr*2.5);
+ if(![atr,entryLow,entryHigh,stop,target1,target2,support,resistance].every(Number.isFinite)||atr<=0||entryLow>entryHigh||(side==="LONG"?(stop>=price||target1<=price||target2<target1):(stop<=price||target1>=price||target2>target1))){
   return{ready:false,status:"SENARYO HESAPLANAMADI",reason:"Giriş aralığı, stop veya hedefler geçerli fiyat sıralaması oluşturmadı. Yanlış seviye göstermemek için analiz durduruldu.",confidence:null,price,dataGaps:continuity.gapCount};
  }
- const riskDistance=price-stop,rewardRisk=(target1-price)/Math.max(1e-12,riskDistance);
+ const riskDistance=Math.abs(price-stop),rewardRisk=Math.abs(target1-price)/Math.max(1e-12,riskDistance);
  const risks=[];if(atrPct>5)risks.push("Aşırı oynaklık: pozisyon riski yüksek");else if(atrPct>2.5)risks.push("Yüksek oynaklık: küçük pozisyon düşünülmeli");if(volumeRatio!==null&&volumeRatio<.65)risks.push("Hacim zayıf; kırılım teyitsiz");if(nearResistance)risks.push("Direnç yakınında; yükselişi kovalamak riskli");if(orderBookShare!==null&&orderBookShare<45)risks.push("Emir defterinde satış derinliği ağır basıyor");if(orderBookShare===null)risks.push("Alım adayı için gerçek emir defteri teyidi yok");if(nearSupport)risks.push("Destek bölgesinde; kapanış teyidi beklenmeli");if(rewardRisk<1.3)risks.push("İlk hedefe göre risk/getiri oranı zayıf");
  let status="BEKLE";
  if(score>=78&&trend&&macdHist>0&&volumeRatio!==null&&volumeRatio>=1&&rewardRisk>=1.3&&!nearResistance&&orderBookShare!==null&&orderBookShare>=55)status="ALIM ADAYI · TEST BEKLENİYOR";
@@ -46,6 +51,6 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  else if(nearResistance)status="DİRENÇTE BEKLE";
  else if(nearSupport)status="DESTEKTE TEPKİYİ BEKLE";
  const limitations=[buyRatio===null?"Mum verisinde taker-buy/taker-sell ayrımı yok; gerçek alıcı-satıcı emir akışı ölçülemiyor.": "Borsa mumunda taker-buy verisi bulundu; bu yine de tam emir defteri akışı değildir.","Balina/on-chain ve haber akışı kaynağı bağlı değil; dış etken teyidi verilmiyor."];
- return{ready:true,status,orderBookShare,orderBookPressure:orderBook?.pressure||"EMİR DEFTERİ TEYİDİ YOK",reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations,dataGaps:continuity.gapCount,continuousCandles:rows.length,timeframe};
+ return{ready:true,status,side,orderBookShare,orderBookPressure:orderBook?.pressure||"EMİR DEFTERİ TEYİDİ YOK",reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations,dataGaps:continuity.gapCount,continuousCandles:rows.length,timeframe};
 }
 module.exports={analyzeMarket};
