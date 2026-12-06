@@ -22,10 +22,10 @@ test("background refresh does not toggle the user pull-to-refresh spinner",()=>{
  assert.ok(source.includes("const refresh=async({manual=false}={})"));
  assert.ok(source.includes("if(manual)setBusy(true)"));
  assert.ok(source.includes("if(manual)setBusy(false)"));
- assert.ok(source.includes("onRefresh={()=>refresh({manual:true})}"));
+ assert.ok((source.match(/onRefresh=\{\(\)=>refresh\(\{manual:true\}\)\}/g)||[]).length>=2);
 });
-test("radar scans attach a validated price scenario to each coin for inline display",()=>{
- assert.ok(source.includes('analysis:analyzeMarket(candles,{price:market.priceData?.price},"5m")'));
+test("radar scans attach timestamp-validated price scenarios to each coin for inline display",()=>{
+ assert.ok(source.includes('analysis:analyzeMarket(candles,{price:market.priceData?.price,fetchedAt:market.priceData?.fetchedAt},"5m")'));
  assert.ok(source.includes("insight?.ready"));
  assert.ok(source.includes("Olası giriş"));
  assert.ok(source.includes("Senaryo stop"));
@@ -44,4 +44,8 @@ test("navigation marks dashboard position for restoration before leaving home or
  assert.ok(source.includes('if(tab==="Ana Sayfa"&&x!=="Ana Sayfa")dashboardRestorePending.current=true'));
  assert.ok(source.includes('if(tab==="Ana Sayfa")dashboardRestorePending.current=true;setSelected(x)'));
 });
-\ntest("coin detail displays chronological out-of-sample backtest metrics",()=>{assert.ok(source.includes("runWalkForwardBacktest"));assert.ok(source.includes("İleri dönem doğrulaması"));assert.ok(source.includes("oos.validation.netReturn"));});\n
+test("coin detail displays chronological out-of-sample backtest metrics",()=>{
+ assert.ok(source.includes("runWalkForwardBacktest"));
+ assert.ok(source.includes("İleri dönem doğrulaması"));
+ assert.ok(source.includes("oos.validation.netReturn"));
+});
