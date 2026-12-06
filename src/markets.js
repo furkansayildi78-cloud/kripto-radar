@@ -20,7 +20,7 @@ function uniqueCoins(list=[]){
   const exchanges=[...new Set(live.map(x=>{const code=String(x.exchangeCode||x.exchanges?.code||"").toUpperCase(),type=String(x.market_type||"").toLowerCase();return code?code+(type?" "+type:""):null;}).filter(Boolean))].sort();
   const prices=live.map(x=>Number(x.priceData.price));
   const low=prices.length?Math.min(...prices):null,high=prices.length?Math.max(...prices):null;
-  const spreadPct=low>0?(high-low)/low*100:null;
+  const spreadPct=prices.length>=2&&low>0?(high-low)/low*100:null;
   result.push({...best,exchangeList:exchanges,exchangeCount:exchanges.length,marketVariants:[...new Set(items.map(x=>x.market_type).filter(Boolean))],venuePrices:live.map(x=>({exchange:x.exchangeCode,price:Number(x.priceData.price),volume24h:Number(x.priceData.volume_24h)||0,change24h:Number(x.priceData.change_24h)||0})).sort((a,b)=>b.volume24h-a.volume24h),venueSpreadPct:spreadPct,bestVenueReason:live.length>1?"En yüksek 24 saatlik kotasyon hacmine sahip borsa seçildi; diğer borsalar karşılaştırma için listelendi.":"Bu parite için doğrulanmış tek borsa kaynağı mevcut."});
  }
  return result.sort((a,b)=>Number(b.priceData?.change_24h||0)-Number(a.priceData?.change_24h||0));
