@@ -1,6 +1,7 @@
 -- KRIPTO RADAR database security and performance maintenance
 -- Run this script in Supabase Dashboard > SQL Editor using an owner-level session.
 
+ALTER VIEW public.market_candles_multi_tf SET (security_invoker = true);
 ALTER VIEW public.market_signals SET (security_invoker = true);
 ALTER VIEW public.market_momentum_latest SET (security_invoker = true);
 ALTER VIEW public.market_momentum SET (security_invoker = true);
