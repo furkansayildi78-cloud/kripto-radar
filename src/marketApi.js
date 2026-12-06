@@ -168,12 +168,17 @@ async function fetchCandleJson(url){
  try{const r=await fetch(url,{headers:{Accept:"application/json"},signal:controller.signal});const body=await r.text();if(!r.ok)throw new Error("Borsa mum API HTTP "+r.status+": "+body.slice(0,180));try{return body?JSON.parse(body):[];}catch{throw new Error("Borsa mum API geçersiz JSON döndürdü.");}}finally{clearTimeout(timer);}
 }
 function extractBinanceTrCandles(payload){
- if(!payload||Number(payload.code)!==0||!Array.isArray(payload.data)){
-  const code=payload?.code??"yanıt yok",message=payload?.msg||payload?.message||"mum listesi bulunamadı";
+ // Binance TR's docs describe an envelope; the public kline route may return
+ // Binance-compatible raw arrays too. Accept both, but reject malformed/error payloads.
+ let rows;
+ if(Array.isArray(payload)) rows=payload;
+ else if(payload&&Number(payload.code)===0&&Array.isArray(payload.data)) rows=payload.data;
+ else {
+  const code=payload?.code??"yanıt yok",message=payload?.msg||payload?.message||payload?.error||"mum listesi bulunamadı";
   throw new Error("Binance TR mum API yanıtı geçersiz (code: "+code+"): "+message);
  }
- if(payload.data.some(row=>!Array.isArray(row)||row.length<6))throw new Error("Binance TR mum API beklenmeyen mum satırı döndürdü.");
- return payload.data;
+ if(rows.some(row=>!Array.isArray(row)||row.length<6))throw new Error("Binance TR mum API beklenmeyen mum satırı döndürdü.");
+ return rows;
 }
 function normalizeCandles(ex,type,raw,intervalMs,marketId){
  const rows=(raw||[]).map(c=>{
