@@ -147,8 +147,11 @@ async function loadOrderBook(market){
   return{ready:false,reason:"Bu borsa için spot emir defteri bağlantısı henüz desteklenmiyor."};
  }
  const bids=raw?.bids??raw?.b??[],asks=raw?.asks??raw?.a??[];
- const timestamp=Number(raw?.timestamp??raw?.time??raw?.ts??Date.now());
- return calculateOrderBook(bids,asks,timestamp>1e12?timestamp:Date.now());
+ const rawTimestamp=Number(raw?.timestamp??raw?.time??raw?.ts);
+ // Exchanges commonly expose order-book timestamps in Unix seconds; convert them instead of
+ // silently replacing them with the device receive time (which falsely reports age 0).
+ const fetchedAt=Number.isFinite(rawTimestamp)&&rawTimestamp>1e12?rawTimestamp: Number.isFinite(rawTimestamp)&&rawTimestamp>1e9?rawTimestamp*1000:Date.now();
+ return calculateOrderBook(bids,asks,fetchedAt);
 }
 const candleCache=new Map();
 const candleIntervalMs={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
