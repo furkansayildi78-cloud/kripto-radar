@@ -3,3 +3,6 @@ test("order book computes quote depth, spread and bid imbalance",()=>{const x=ca
 test("empty order book returns no metrics",()=>assert.equal(calculateOrderBook([],[]).ready,false));
 test("crossed book is rejected",()=>{const x=calculateOrderBook([["102",1]],[["101",2]]);assert.equal(x.ready,false);assert.match(x.reason,/tutarsız/);});
 test("zero or invalid levels are discarded",()=>{const x=calculateOrderBook([["99",0],["98",2]],[["101",2]]);assert.equal(x.ready,true);assert.equal(x.bidLevels,1);});
+
+test("future exchange timestamps are rejected instead of reported as zero-age",()=>{const x=calculateOrderBook([["99",10]],[["101",10]],Date.now()+60000);assert.equal(x.ready,false);assert.match(x.reason,/zaman damgası/);});
+test("stale order-book timestamps retain their real age",()=>{const at=Date.now()-45000;const x=calculateOrderBook([["99",10]],[["101",10]],at);assert.equal(x.ready,true);assert.ok(x.ageSeconds>=44&&x.ageSeconds<=46);});
