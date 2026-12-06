@@ -51,3 +51,13 @@ test("Binance TR candle envelope reports exchange error details",()=>{
  assert.throws(()=>extractBinanceTrCandles({code:-1121,msg:"Invalid symbol"}),/Invalid symbol/);
  assert.throws(()=>extractBinanceTrCandles({code:0,data:{}}),/geçersiz/);
 });
+
+const {binanceTrKlineCandidates}=require("../src/marketApi");
+test("Binance TR MAIN symbols use compact symbol and api.binance.me first",()=>{
+ const urls=binanceTrKlineCandidates({base_asset:"BTC",quote_asset:"TRY"},1);
+ assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["MAIN","BTCTRY"],["NEXTME","BTC_TRY"]]);
+});
+test("Binance TR non-MAIN symbols use underscore symbol and Nextme host first",()=>{
+ const urls=binanceTrKlineCandidates({base_asset:"STRK",quote_asset:"TRY"},2);
+ assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["NEXTME","STRK_TRY"],["MAIN","STRKTRY"]]);
+});
