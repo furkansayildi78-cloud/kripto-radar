@@ -90,4 +90,16 @@ function runSignalBacktest(candles=[],options={}){
  const netReturn=(equity/initialCapital-1)*100;
  return{ready:true,dataGaps:continuity.gapCount,segmentsAvailable:continuity.segmentsAvailable,sampleStart:rows[0]?.candle_open_time||null,sampleEnd:rows.at(-1)?.candle_open_time||null,timeframe,mode:(entryMode==="strict"?"Yalnız güçlü ALIM ADAYI":"ALIM ADAYI + KADEMELİ ALIM ADAYI")+(allowShort?" + SATIŞ SİNYALİ SHORT":" · SHORT kapalı"),method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; LONG/SHORT yönlü ATR stop/hedef; aynı mumda stop ve hedef birlikte görülürse stop önce; giriş/çıkış yönüne uygun kayma ve çift taraflı komisyon dahil. SHORT sonuçları kaldıraçsız yönlü fiyat simülasyonudur; gerçek marjin, borçlanma, fonlama ve likidasyon modeli değildir.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,longTrades,shortTrades,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
 }
-module.exports={runSignalBacktest,resolveExit};
+function runWalkForwardBacktest(candles=[],options={}){
+ const timeframe=options.timeframe||"5m";
+ const continuity=largestContinuousCandles(candles,timeframe);
+ const rows=continuity.candles;
+ const splitIndex=Math.floor(rows.length*.7);
+ if(rows.length<200||splitIndex<100||rows.length-splitIndex<70)return{ready:false,reason:"Ayrı eğitim ve test dönemi için en az 200 kesintisiz kapanmış mum gerekli.",candles:rows.length,train:null,validation:null};
+ const train=runSignalBacktest(rows.slice(0,splitIndex),options);
+ const warmupStart=Math.max(0,splitIndex-30);
+ const validation=runSignalBacktest(rows.slice(warmupStart),options);
+ if(!train.ready||!validation.ready)return{ready:false,reason:"Eğitim veya ileri dönem doğrulaması için yeterli kesintisiz mum yok.",candles:rows.length,train,validation};
+ return{ready:true,timeframe,candles:rows.length,splitIndex,train,validation,validationStart:rows[splitIndex]?.candle_open_time||rows[splitIndex]?.open_time||null,validationEnd:rows.at(-1)?.candle_open_time||rows.at(-1)?.open_time||null,method:"İlk %70 dönem yalnızca geçmiş referans; son %30 dönem işlem açma/kapama performansını ölçen ileri testtir. Son test dönemine göre parametre ayarı yapılmaz; 30 mum yalnızca indikatör ısınmasıdır."};
+}
+module.exports={runSignalBacktest,runWalkForwardBacktest,resolveExit};
