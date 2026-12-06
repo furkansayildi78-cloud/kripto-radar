@@ -95,7 +95,7 @@ function runWalkForwardBacktest(candles=[],options={}){
  const continuity=largestContinuousCandles(candles,timeframe);
  const rows=continuity.candles;
  const splitIndex=Math.floor(rows.length*.7);
- if(rows.length<200||splitIndex<100||rows.length-splitIndex<70)return{ready:false,reason:"Ayrı eğitim ve test dönemi için en az 200 kesintisiz kapanmış mum gerekli.",candles:rows.length,train:null,validation:null};
+ if(rows.length<240||splitIndex<100||rows.length-splitIndex<70)return{ready:false,reason:"Ayrı eğitim ve test dönemi için en az 240 kesintisiz kapanmış mum gerekli.",candles:rows.length,train:null,validation:null};
  const train=runSignalBacktest(rows.slice(0,splitIndex),options);
  const warmupStart=Math.max(0,splitIndex-30);
  const validation=runSignalBacktest(rows.slice(warmupStart),options);
