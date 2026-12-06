@@ -91,8 +91,8 @@ async function fetchCatalog({limit,marketType,quote}){
  if(catalogInFlight.has(cacheKey))return catalogInFlight.get(cacheKey);
  const task=(async()=>{
   const venues=["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"],types=marketType==="Tümü"?["spot","futures"]:[marketType];
-  const settled=await Promise.allSettled(venues.flatMap(code=>types.map(async type=>({code,type,data:await fetchExchange(code,type)}))));
-  const normalized=buildLiveCatalog(settled.map(result=>result.status==="fulfilled"?{ok:true,...result.value}:{ok:false,error:result.reason?.message||String(result.reason)}),{limit,quote});
+  const settled=await Promise.all(venues.flatMap(code=>types.map(async type=>{try{return{ok:true,code,type,data:await fetchExchange(code,type)};}catch(error){return{ok:false,code,type,error:error?.message||String(error)};}})));
+  const normalized=buildLiveCatalog(settled,{limit,quote});
   const errors=normalized.errors,out=normalized.rows;
   if(!out.length)throw new Error("Canlı borsa market listesi alınamadı. "+errors.slice(0,3).map(x=>x.error).join(" | "));
   catalogCache.set(cacheKey,{at:Date.now(),rows:out});
