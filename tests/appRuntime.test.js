@@ -49,3 +49,5 @@ test("coin detail displays chronological out-of-sample backtest metrics",()=>{
  assert.ok(source.includes("İleri dönem doğrulaması"));
  assert.ok(source.includes("oos.validation.netReturn"));
 });
+
+test("detail hides directional entry and targets when the market status is wait",()=>{assert.ok(source.includes("buyScenario||sellScenario?"));assert.ok(source.includes("Henüz AL/SAT yönünde yeterli teknik teyit yok"));assert.ok(source.includes("İşlem giriş ve hedef planı gösterilmiyor"));});
