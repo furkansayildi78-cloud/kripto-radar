@@ -204,8 +204,25 @@ async function fetchExchangeCandles(market,timeframe,limit){
   const host=ex==="BINANCE_TR"?"https://api.binance.me":type==="futures"?"https://fapi.binance.com":"https://data-api.binance.vision";
   const path=type==="futures"?"/fapi/v1/klines":ex==="BINANCE_TR"?"/api/v1/klines":"/api/v3/klines";
   const binanceInterval=fetchTf; // Binance spot/TR klines use 1m, 5m, 15m, 1h, 4h, 1d; numeric intervals belong to other exchange APIs.
-  const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
-  if(ex==="BINANCE_TR")raw=extractBinanceTrCandles(p);else raw=p;
+  if(ex==="BINANCE_TR"){
+   try{
+    const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
+    raw=extractBinanceTrCandles(p);
+   }catch(primaryError){
+    // Binance TR documents a separate host for Nextme/type-3 symbols.
+    // Retry only that documented route, preserving the underscore symbol form.
+    const alternateSymbol=String(market.base_asset).toUpperCase()+"_"+String(market.quote_asset).toUpperCase();
+    try{
+     const p=await fetchCandleJson("https://cloudme-tr.2meta.app/api/v1/klines?symbol="+encodeURIComponent(alternateSymbol)+"&interval="+binanceInterval+"&limit="+count);
+     raw=extractBinanceTrCandles(p);
+    }catch(alternateError){
+     throw new Error("Binance TR ana mum API: "+primaryError.message+" · Nextme yedek API: "+alternateError.message);
+    }
+   }
+  }else{
+   const p=await fetchCandleJson(host+path+"?symbol="+encodeURIComponent(symbol)+"&interval="+binanceInterval+"&limit="+count);
+   raw=p;
+  }
  }else if(ex==="BYBIT"){
   const p=await fetchCandleJson("https://api.bybit.com/v5/market/kline?category="+(type==="spot"?"spot":"linear")+"&symbol="+encodeURIComponent(symbol)+"&interval="+(fetchTf==="1d"?"D":apiInterval)+"&limit="+count);
   if(p.retCode!==0)throw new Error("Bybit mum API: "+p.retMsg);raw=p.result?.list||[];
