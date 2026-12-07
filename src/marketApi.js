@@ -127,8 +127,20 @@ async function loadOrderBook(market){
  if(exchange==="BINANCE"){
   raw=await json("https://data-api.binance.vision/api/v3/depth?symbol="+base+quote+"&limit=20");
  }else if(exchange==="BINANCE_TR"){
-  raw=await json("https://api.binance.me/api/v3/depth?symbol="+base+quote+"&limit=20");
-  if(raw?.data)raw=raw.data;
+  const pair=base+"/"+quote;let symbolTypes=null;
+  try{symbolTypes=await getBinanceTrSymbolTypes();}catch{}
+  const symbolType=symbolTypes?.get(pair),compact=base+quote,underscored=base+"_"+quote;
+  const candidates=Number(symbolType)===1
+   ?[{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"}]
+   :Number(symbolType)===3
+    ?[{url:"https://cloudme-tr.2meta.app/api/v1/depth",symbol:underscored,route:"NEXTME"}]
+    :Number(symbolType)===2
+     ?[{url:"https://www.binance.tr/api/v1/depth",symbol:underscored,route:"NEXT"},{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"}]
+     :[{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"},{url:"https://www.binance.tr/api/v1/depth",symbol:underscored,route:"NEXT"},{url:"https://cloudme-tr.2meta.app/api/v1/depth",symbol:underscored,route:"NEXTME"}];
+  const errors=[];let found=null;
+  for(const candidate of candidates){try{const envelope=await json(candidate.url+"?symbol="+encodeURIComponent(candidate.symbol)+"&limit=20");if(Number(envelope?.code)===0&&envelope.data&&Array.isArray(envelope.data.bids)&&Array.isArray(envelope.data.asks)){found={book:envelope.data,timestamp:envelope.timestamp,route:candidate.route};break;}if(Array.isArray(envelope?.bids)&&Array.isArray(envelope?.asks)){found={book:envelope,timestamp:envelope.timestamp,route:candidate.route};break;}errors.push(candidate.route+": "+(envelope?.msg||"alış/satış kademesi bulunamadı"));}catch(e){errors.push(candidate.route+": "+e.message);}}
+  if(!found)throw new Error("Binance TR emir defteri alınamadı ("+pair+"): "+errors.join(" | "));
+  raw={...found.book,timestamp:found.timestamp,sourceRoute:found.route};
  }else if(exchange==="BYBIT"){
   const x=await json("https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+base+quote+"&limit=50");
   if(x.retCode!==0)throw new Error("Bybit order book: "+x.retMsg);
@@ -179,8 +191,17 @@ async function getBinanceTrSymbolTypes(){
 function binanceTrKlineCandidates(market,symbolType){
  const base=String(market.base_asset||"").toUpperCase(),quote=String(market.quote_asset||"").toUpperCase(),compact=base+quote,underscored=base+"_"+quote;
  const main={url:"https://api.binance.me/api/v1/klines",symbol:compact,route:"MAIN"};
- const next={url:"https://cloudme-tr.2meta.app/api/v1/klines",symbol:underscored,route:"NEXTME"};
- return Number(symbolType)===1?[main,next]:[next,main];
+ // The official symbol catalogue currently exposes type 1 (MAIN) and type 2 (NEXT).
+ // The documented cloudme-tr host is explicitly for the newer type-3 NEXTME symbols;
+ // do not send type-2 pairs there as the previous implementation did.
+ const next={url:"https://www.binance.tr/api/v1/klines",symbol:underscored,route:"NEXT"};
+ const nextMe={url:"https://cloudme-tr.2meta.app/api/v1/klines",symbol:underscored,route:"NEXTME"};
+ if(Number(symbolType)===1)return[main,next];
+ if(Number(symbolType)===3)return[nextMe,next,main];
+ if(Number(symbolType)===2)return[next,main,nextMe];
+ // If symbol metadata is temporarily unavailable, try all documented routes, but
+ // preserve the actual response/error from each rather than silently fabricating data.
+ return[main,next,nextMe];
 }
 async function fetchBinanceTrCandles(market,interval,limit){
  let symbolTypes=null,metadataError=null;
