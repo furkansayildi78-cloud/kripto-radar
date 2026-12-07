@@ -346,10 +346,19 @@ async function loadNewListings(){
 const onchainWhaleCache=new Map();
 const publicWhaleCache=new Map();let liquidationCache=null;
 async function loadWhaleRadar(){
- const settled=await Promise.allSettled([json("https://coinlobster.com/api/public/whale-radar?window=4h"),json("https://coinlobster.com/api/public/onchain-whales"),json("https://coinlobster.com/api/public/crypto-whales")]);
- const onchain=settled[0].status==="fulfilled"?normalizeWhaleFeed(settled[0].value,""): {ready:false,count:0,transfers:[],reason:"On-chain balina kaynağına erişilemedi: "+String(settled[0].reason?.message||settled[0].reason)};
- const exchangeWhales=settled[1].status==="fulfilled"?normalizeExchangeWhales(settled[1].value,""): {ready:false,count:0,trades:[],reason:"Borsa balina kaynağına erişilemedi: "+String(settled[1].reason?.message||settled[1].reason)};
- return{ready:!!(onchain.count||exchangeWhales.count),onchain,exchangeWhales,fetchedAt:new Date().toISOString(),errors:[...(settled[0].status==="rejected"?[{source:"On-chain",error:onchain.reason}]:[]),...(settled[1].status==="rejected"?[{source:"Borsa balina",error:exchangeWhales.reason}]:[])]};
+ const settled=await Promise.allSettled([
+  json("https://coinlobster.com/api/public/whale-radar?window=4h"),
+  json("https://coinlobster.com/api/public/onchain-whales"),
+  json("https://coinlobster.com/api/public/crypto-whales")
+ ]);
+ const whaleRadar=settled[0].status==="fulfilled"?normalizeWhaleRadar(settled[0].value):{ready:false,count:0,coins:[],reason:"Genel balina radarı alınamadı: "+String(settled[0].reason?.message||settled[0].reason)};
+ const onchain=settled[1].status==="fulfilled"?normalizeWhaleFeed(settled[1].value,""):{ready:false,count:0,transfers:[],reason:"On-chain balina kaynağına erişilemedi: "+String(settled[1].reason?.message||settled[1].reason)};
+ const exchangeWhales=settled[2].status==="fulfilled"?normalizeExchangeWhales(settled[2].value,""):{ready:false,count:0,trades:[],reason:"Borsa balina kaynağına erişilemedi: "+String(settled[2].reason?.message||settled[2].reason)};
+ const errors=[];
+ if(!whaleRadar.ready)errors.push({source:"Genel balina radarı",error:whaleRadar.reason||"Beklenen veri yok."});
+ if(settled[1].status==="rejected")errors.push({source:"On-chain",error:onchain.reason});
+ if(settled[2].status==="rejected")errors.push({source:"Borsa balina",error:exchangeWhales.reason});
+ return{ready:!!(whaleRadar.count||onchain.count||exchangeWhales.count),whaleRadar,onchain,exchangeWhales,fetchedAt:new Date().toISOString(),errors};
 }
 async function loadMarketLiquidations(){if(liquidationCache&&Date.now()-liquidationCache.at<60000)return liquidationCache.value;try{const payload=await json("https://coinlobster.com/api/public/liquidations");const value=normalizeLiquidations(payload);liquidationCache={at:Date.now(),value};return value;}catch(e){return{ready:false,reason:"Tasfiye verisi alınamadı: "+e.message,source:"CoinLobster"};}}
 async function loadWhaleActivity(market){
