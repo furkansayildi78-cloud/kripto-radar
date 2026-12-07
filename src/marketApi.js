@@ -345,6 +345,12 @@ async function loadNewListings(){
 }
 const onchainWhaleCache=new Map();
 const publicWhaleCache=new Map();let liquidationCache=null;
+async function loadWhaleRadar(){
+ const settled=await Promise.allSettled([json("https://coinlobster.com/api/public/onchain-whales"),json("https://coinlobster.com/api/public/crypto-whales")]);
+ const onchain=settled[0].status==="fulfilled"?normalizeWhaleFeed(settled[0].value,""): {ready:false,count:0,transfers:[],reason:"On-chain balina kaynağına erişilemedi: "+String(settled[0].reason?.message||settled[0].reason)};
+ const exchangeWhales=settled[1].status==="fulfilled"?normalizeExchangeWhales(settled[1].value,""): {ready:false,count:0,trades:[],reason:"Borsa balina kaynağına erişilemedi: "+String(settled[1].reason?.message||settled[1].reason)};
+ return{ready:!!(onchain.count||exchangeWhales.count),onchain,exchangeWhales,fetchedAt:new Date().toISOString(),errors:[...(settled[0].status==="rejected"?[{source:"On-chain",error:onchain.reason}]:[]),...(settled[1].status==="rejected"?[{source:"Borsa balina",error:exchangeWhales.reason}]:[])]};
+}
 async function loadMarketLiquidations(){if(liquidationCache&&Date.now()-liquidationCache.at<60000)return liquidationCache.value;try{const payload=await json("https://coinlobster.com/api/public/liquidations");const value=normalizeLiquidations(payload);liquidationCache={at:Date.now(),value};return value;}catch(e){return{ready:false,reason:"Tasfiye verisi alınamadı: "+e.message,source:"CoinLobster"};}}
 async function loadWhaleActivity(market){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"Market bilgisi eksik."};
@@ -386,4 +392,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
