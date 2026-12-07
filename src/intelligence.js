@@ -3,7 +3,7 @@ const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const close=x=>n(x.close_price??x.close??x.c),high=x=>n(x.high_price??x.high??x.h??close(x)),low=x=>n(x.low_price??x.low??x.l??close(x)),volume=x=>n(x.quote_volume??x.volume);
 function ema(values,period){if(!values.length)return[];const k=2/(period+1),out=[values[0]];for(let i=1;i<values.length;i++)out.push(values[i]*k+out[i-1]*(1-k));return out;}
-function rsi(values,period=14){if(values.length<period+1)return null;let g=0,l=0;for(let i=values.length-period;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)g+=d;else l-=d;}return l===0?(g===0?50:100):100-100/(1+g/l);}
+function rsi(values,period=14){if(values.length<period+1)return null;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];if(d>0)gain+=d;else loss-=d;}let avgGain=gain/period,avgLoss=loss/period;for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];avgGain=(avgGain*(period-1)+Math.max(0,d))/period;avgLoss=(avgLoss*(period-1)+Math.max(0,-d))/period;}return avgLoss===0?(avgGain===0?50:100):100-100/(1+avgGain/avgLoss);}
 const TIMEFRAME_MS={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
 function analyzeMarket(candles=[],market={},timeframe="5m"){
  const continuity=latestContinuousCandles(candles,timeframe);
@@ -46,12 +46,12 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  const risks=[];if(atrPct>5)risks.push("Aşırı oynaklık: pozisyon riski yüksek");else if(atrPct>2.5)risks.push("Yüksek oynaklık: küçük pozisyon düşünülmeli");if(volumeRatio!==null&&volumeRatio<.65)risks.push("Hacim zayıf; kırılım teyitsiz");if(nearResistance)risks.push("Direnç yakınında; yükselişi kovalamak riskli");if(orderBookShare!==null&&orderBookShare<45)risks.push("Emir defterinde satış derinliği ağır basıyor");if(orderBookShare===null)risks.push("Alım adayı için gerçek emir defteri teyidi yok");if(nearSupport)risks.push("Destek bölgesinde; kapanış teyidi beklenmeli");if(rewardRisk<1.3)risks.push("İlk hedefe göre risk/getiri oranı zayıf");
  let status="BEKLE";
  if(score>=78&&trend&&macdHist>0&&volumeRatio!==null&&volumeRatio>=1&&rewardRisk>=1.3&&!nearResistance&&orderBookShare!==null&&orderBookShare>=55)status="ALIM ADAYI · TEST BEKLENİYOR";
- else if(score>=65&&trend&&rewardRisk>=1.2)status="KADEMELİ ALIM İÇİN İZLE";
+ else if(score>=65&&trend&&rewardRisk>=1.2&&orderBookShare!==null&&orderBookShare>=50&&volumeRatio!==null&&volumeRatio>=1)status="KADEMELİ ALIM İÇİN İZLE";
  else if(score<=25&&!trend)status="SATIŞ / RİSK AZALT";
  else if(score<=38)status="SATIŞ BASKISI";
  else if(nearResistance)status="DİRENÇTE BEKLE";
  else if(nearSupport)status="DESTEKTE TEPKİYİ BEKLE";
  const limitations=[buyRatio===null?"Mum verisinde taker-buy/taker-sell ayrımı yok; gerçek alıcı-satıcı emir akışı ölçülemiyor.": "Borsa mumunda taker-buy verisi bulundu; bu yine de tam emir defteri akışı değildir.","Balina/on-chain ve haber akışı kaynağı bağlı değil; dış etken teyidi verilmiyor."];
- return{ready:true,status,side,orderBookShare,orderBookPressure:orderBook?.pressure||"EMİR DEFTERİ TEYİDİ YOK",reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations,dataGaps:continuity.gapCount,continuousCandles:rows.length,timeframe};
+ return{ready:true,status,side,orderBookShare,orderBookPressure:orderBook?.pressure||"EMİR DEFTERİ TEYİDİ YOK",rsi:r,reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu ve 30 mum destek/direnci birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,atr,atrPct,volumeRatio,buyRatio,buyPressure,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları",limitations,dataGaps:continuity.gapCount,continuousCandles:rows.length,timeframe};
 }
 module.exports={analyzeMarket};
