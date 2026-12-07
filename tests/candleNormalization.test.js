@@ -61,3 +61,16 @@ test("Binance TR non-MAIN symbols use underscore symbol and Nextme host first",(
  const urls=binanceTrKlineCandidates({base_asset:"STRK",quote_asset:"TRY"},2);
  assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["NEXTME","STRK_TRY"],["MAIN","STRKTRY"]]);
 });
+
+test("Binance TR NEXT symbol type 2 uses the official NEXT host before MAIN fallback",()=>{
+ const urls=binanceTrKlineCandidates({base_asset:"STRK",quote_asset:"USDT"},2);
+ assert.deepEqual(urls.slice(0,2).map(x=>[x.route,x.url,x.symbol]),[
+  ["NEXT","https://www.binance.tr/api/v1/klines","STRK_USDT"],
+  ["MAIN","https://api.binance.me/api/v1/klines","STRKUSDT"]
+ ]);
+});
+test("Binance TR NEXTME symbol type 3 uses the documented cloudme host",()=>{
+ const urls=binanceTrKlineCandidates({base_asset:"ABC",quote_asset:"TRY"},3);
+ assert.equal(urls[0].route,"NEXTME");
+ assert.equal(urls[0].url,"https://cloudme-tr.2meta.app/api/v1/klines");
+});
