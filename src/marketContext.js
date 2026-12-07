@@ -30,7 +30,7 @@ function normalizeLiquidations(payload,fetchedAt=new Date().toISOString()){
 }
 
 function normalizeWhaleRadar(payload,fetchedAt=new Date().toISOString()){
- const source=Array.isArray(payload)?payload:(Array.isArray(payload?.data)?payload.data:(payload?.coins||payload?.radar||payload?.results||payload?.signals||payload?.items||payload?.whales||[]));
+ const root=payload?.data??payload;const source=Array.isArray(root)?root:(root?.coins||root?.radar||root?.results||root?.signals||root?.items||root?.whales||[]);
  if(!Array.isArray(source))return{ready:false,count:0,coins:[],reason:"CoinLobster whale-radar yanıtı beklenen liste biçiminde değil.",fetchedAt};
  const coins=source.map(x=>{
   const coin=String(x.symbol??x.coin??x.asset??x.token??x.ticker??"").toUpperCase();
@@ -39,11 +39,12 @@ function normalizeWhaleRadar(payload,fetchedAt=new Date().toISOString()){
   const netUsd=n(x.net_usd??x.net_flow_usd??x.netUsd??x.netFlowUsd??(buyUsd!==null&&sellUsd!==null?buyUsd-sellUsd:null));
   const multiple=n(x.multiple??x.flow_multiple??x.volume_multiple??x.unusual_multiple??x.ratio);
   const rawDirection=String(x.direction??x.bias??x.side??"").toLowerCase();
-  const direction=rawDirection|| (netUsd===null?"unknown":netUsd>0?"buy":netUsd<0?"sell":"neutral");
+  const direction=/buy|bull|accumulat|long/i.test(rawDirection)?"buy":/sell|bear|distribut|short/i.test(rawDirection)?"sell":rawDirection|| (netUsd===null?"unknown":netUsd>0?"buy":netUsd<0?"sell":"neutral");
   const window=String(x.window??x.period??x.timeframe??"4h");
   const timestamp=x.timestamp??x.updated_at??x.updatedAt??x.time??null;
   return{coin,buyUsd,sellUsd,netUsd,multiple,direction,window,timestamp,source:String(x.source??"CoinLobster whale radar")};
  }).filter(x=>x.coin);
  return{ready:true,count:coins.length,coins:coins.sort((a,b)=>Math.abs(b.netUsd??0)-Math.abs(a.netUsd??0)),fetchedAt,source:"CoinLobster public whale-radar",limitations:["Ücretsiz akış gecikmeli olabilir; bazı coinlerde dolar tutarı gizlenebilir.","Balina akışı tek başına alım/satım sinyali değildir."]};
 }
-\nmodule.exports={normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeWhaleRadar,normalizeLiquidations};
+
+module.exports={normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeWhaleRadar,normalizeLiquidations};
