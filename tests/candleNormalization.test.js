@@ -55,11 +55,11 @@ test("Binance TR candle envelope reports exchange error details",()=>{
 const {binanceTrKlineCandidates}=require("../src/marketApi");
 test("Binance TR MAIN symbols use compact symbol and api.binance.me first",()=>{
  const urls=binanceTrKlineCandidates({base_asset:"BTC",quote_asset:"TRY"},1);
- assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["MAIN","BTCTRY"],["NEXTME","BTC_TRY"]]);
+ assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["MAIN","BTCTRY"],["NEXT","BTC_TRY"]]);
 });
 test("Binance TR non-MAIN symbols use underscore symbol and Nextme host first",()=>{
  const urls=binanceTrKlineCandidates({base_asset:"STRK",quote_asset:"TRY"},2);
- assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["NEXTME","STRK_TRY"],["MAIN","STRKTRY"]]);
+ assert.deepEqual(urls.map(x=>[x.route,x.symbol]),[["NEXT","STRK_TRY"],["MAIN","STRKTRY"],["NEXTME","STRK_TRY"]]);
 });
 
 test("Binance TR NEXT symbol type 2 uses the official NEXT host before MAIN fallback",()=>{
