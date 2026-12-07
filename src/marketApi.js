@@ -1,5 +1,5 @@
 const {normalizeExternalFactors}=require("./externalFactors");
-const {normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeLiquidations}=require("./marketContext");
+const {normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeWhaleRadar,normalizeLiquidations}=require("./marketContext");
 const {calculateOrderBook}=require("./orderbook");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
@@ -346,7 +346,7 @@ async function loadNewListings(){
 const onchainWhaleCache=new Map();
 const publicWhaleCache=new Map();let liquidationCache=null;
 async function loadWhaleRadar(){
- const settled=await Promise.allSettled([json("https://coinlobster.com/api/public/onchain-whales"),json("https://coinlobster.com/api/public/crypto-whales")]);
+ const settled=await Promise.allSettled([json("https://coinlobster.com/api/public/whale-radar?window=4h"),json("https://coinlobster.com/api/public/onchain-whales"),json("https://coinlobster.com/api/public/crypto-whales")]);
  const onchain=settled[0].status==="fulfilled"?normalizeWhaleFeed(settled[0].value,""): {ready:false,count:0,transfers:[],reason:"On-chain balina kaynağına erişilemedi: "+String(settled[0].reason?.message||settled[0].reason)};
  const exchangeWhales=settled[1].status==="fulfilled"?normalizeExchangeWhales(settled[1].value,""): {ready:false,count:0,trades:[],reason:"Borsa balina kaynağına erişilemedi: "+String(settled[1].reason?.message||settled[1].reason)};
  return{ready:!!(onchain.count||exchangeWhales.count),onchain,exchangeWhales,fetchedAt:new Date().toISOString(),errors:[...(settled[0].status==="rejected"?[{source:"On-chain",error:onchain.reason}]:[]),...(settled[1].status==="rejected"?[{source:"Borsa balina",error:exchangeWhales.reason}]:[])]};
