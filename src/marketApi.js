@@ -465,7 +465,7 @@ async function loadAggregatedCvd(market,windowMinutes=5){
  const key=[market.base_asset,market.quote_asset,market.market_type,windowMinutes].join("|"),old=flowCache.get(key);
  if(old&&Date.now()-old.at<10000)return old.value;
  const venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
- const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:await loadVenueTrades(market,exchange)};}catch(e){return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:[],reason:e?.message||String(e)};}}));
+ const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:await loadVenueTrades(market,exchange)};}catch(e){return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:[],reason:normalizeVenuePairError(exchange,e,market.base_asset,market.quote_asset)};}}));
  const value=aggregateCvd(results,{windowMinutes,now:Date.now(),minVenues:2});
  const enriched={...value,marketType:futures?"USDT-M futures":"spot",quote: futures?"USDT":quote,venues:value.venues.map(v=>({...v,reason:v.reason||results.find(r=>r.exchange===v.exchange)?.reason||null})),source:value.source+" · "+(futures?"USDT lineer kontrat miktarı temel coin'e normalize":"spot base-asset miktarı")};
  flowCache.set(key,{at:Date.now(),value:enriched});return enriched;
