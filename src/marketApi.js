@@ -506,4 +506,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadAggregatedCvd,loadCoinNews,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadAggregatedCvd,loadCoinNews,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles,exchangeLiquidityGroup};
