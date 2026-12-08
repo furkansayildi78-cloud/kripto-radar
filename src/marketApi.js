@@ -2,6 +2,7 @@ const {normalizeExternalFactors}=require("./externalFactors");
 const {normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeWhaleRadar,normalizeLiquidations}=require("./marketContext");
 const {calculateOrderBook}=require("./orderbook");
 const {aggregateOrderBooks}=require("./aggregateOrderbook");
+const {validateCandleFreshness}=require("./candleFreshness");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
 const PAGE=1000;
@@ -303,10 +304,11 @@ async function fetchExchangeCandles(market,timeframe,limit){
 async function loadCandles(market,timeframe="5m",limit=500){
  if(!market?.id||!market?.exchangeCode||!market?.base_asset||!market?.quote_asset)throw new Error("Grafik için borsa ve market bilgileri eksik.");
  if(!candleIntervalMs[timeframe])throw new Error("Desteklenmeyen zaman aralığı: "+timeframe);
- const safeLimit=Math.max(1,Math.min(500,Number(limit)||250)),key=[market.exchangeCode,market.market_type,market.symbol,timeframe,safeLimit].join("|"),now=Date.now(),cached=candleCache.get(key);
- if(cached&&now-cached.at<60000)return cached.rows;
+ const safeLimit=Math.max(1,Math.min(500,Number(limit)||250)),key=[market.exchangeCode,market.market_type,market.base_asset,market.quote_asset,market.symbol,timeframe,safeLimit].join("|"),now=Date.now(),cached=candleCache.get(key);
+ if(cached&&now-cached.at<60000){try{validateCandleFreshness(cached.rows,timeframe,now);return cached.rows;}catch{candleCache.delete(key);}}
  const rows=await fetchExchangeCandles(market,timeframe,safeLimit);
  if(!rows.length)throw new Error("Borsa bu market ve zaman aralığı için kapanmış mum döndürmedi.");
+ validateCandleFreshness(rows,timeframe,Date.now());
  candleCache.set(key,{at:Date.now(),rows});return rows;
 }
 let externalCache={at:0,value:null},externalFlight=null;
