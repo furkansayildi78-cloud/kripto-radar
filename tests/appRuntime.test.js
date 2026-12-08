@@ -72,3 +72,5 @@ test("price alert UI supports one-time and repeat-on-crossing modes",()=>{assert
 
 test("profile supports sharing a validated backup and restoring it to local storage",()=>{assert.ok(source.includes("buildBackup({favorites,trades,alerts})"));assert.ok(source.includes("Share.share"));assert.ok(source.includes("parseBackup(backupText)"));assert.ok(source.includes("AsyncStorage.multiSet"));assert.ok(source.includes("YEDEĞİ PAYLAŞ"));assert.ok(source.includes("YEDEĞİ GERİ YÜKLE"));});
 test("profile does not claim automatic cloud sync or real exchange account linking is active",()=>{assert.ok(source.includes("Otomatik bulut senkronizasyonu, gerçek borsa bakiyesi ve üretken AI bağlantısı henüz etkin değil."));});
+
+test("portfolio UI does not show zero open PnL when all live prices are missing",()=>{assert.ok(source.includes('t.pricedHoldings>0?fmt(t.totalValue)+" "+t.currency:"Fiyat bekleniyor"'));assert.ok(source.includes("Açık kâr / zarar: — (canlı fiyat yok)"));});
