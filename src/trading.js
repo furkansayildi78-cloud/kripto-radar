@@ -62,7 +62,7 @@ function evaluatePriceAlerts(alerts=[],markets=[],now=Date.now()){
   if(!(price>0))return alert;
   if(crossedAlert(alert,price,alert.lastPrice)){
    changed=true;triggered.push({...alert,triggeredPrice:price,triggeredAt:new Date(now).toISOString()});
-   return{...alert,active:false,lastPrice:price,triggeredAt:new Date(now).toISOString(),triggeredPrice:price};
+   return{...alert,active:!!alert.repeat,lastPrice:price,triggeredAt:new Date(now).toISOString(),lastTriggeredAt:new Date(now).toISOString(),triggeredPrice:price};
   }
   if(price!==n(alert.lastPrice)){changed=true;return{...alert,lastPrice:price};}
   return alert;
