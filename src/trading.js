@@ -35,7 +35,7 @@ function summarizePortfolio(trades=[],markets=[]){
   holdings.set(symbol,h);
  }
  const items=[...holdings.values()].map(h=>{
-  const candidates=(markets||[]).filter(m=>(String(m.symbol||"").toUpperCase()===h.symbol||String(m.base_asset||"").toUpperCase()+"/"+String(m.quote_asset||"").toUpperCase()===h.symbol)&&String(m.quote_asset||"").toUpperCase()===h.currency&&n(m.priceData?.price)>0);
+  const candidates=(markets||[]).filter(m=>{const candidateSymbol=String(m.symbol||(m.base_asset&&m.quote_asset?m.base_asset+"/"+m.quote_asset:"")).toUpperCase(),candidateQuote=String(m.quote_asset||quoteOf(candidateSymbol)).toUpperCase();return candidateSymbol===h.symbol&&candidateQuote===h.currency&&n(m.priceData?.price)>0;});
   const market=candidates.sort((a,b)=>n(b.priceData?.volume_24h)-n(a.priceData?.volume_24h))[0],price=n(market?.priceData?.price),marketFound=price>0;
   const value=marketFound?h.quantity*price:null,unrealized=marketFound?value-h.cost:null;
   return{...h,averageCost:h.quantity?h.cost/h.quantity:0,currentPrice:marketFound?price:null,currentValue:value,unrealized,marketFound};
