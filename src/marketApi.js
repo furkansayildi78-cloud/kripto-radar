@@ -445,6 +445,13 @@ async function loadVenueTrades(market,exchange){
  }
  return normalizeTrades(exchange,market.market_type,rows,contractSize);
 }
+async function exchangeLiquidityGroup(market,exchange){
+ if(exchange==="BINANCE")return"BINANCE_GLOBAL";
+ if(exchange==="BINANCE_TR"&&market.market_type==="spot"){
+  try{const types=await getBinanceTrSymbolTypes(),kind=types.get(String(market.base_asset).toUpperCase()+"/"+String(market.quote_asset).toUpperCase());if(Number(kind)===1)return"BINANCE_GLOBAL";}catch{}
+ }
+ return exchange;
+}
 async function loadAggregatedCvd(market,windowMinutes=5){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"CVD için market kimliği eksik."};
  const futures=market.market_type==="futures";
@@ -452,7 +459,7 @@ async function loadAggregatedCvd(market,windowMinutes=5){
  const key=[market.base_asset,market.quote_asset,market.market_type,windowMinutes].join("|"),old=flowCache.get(key);
  if(old&&Date.now()-old.at<10000)return old.value;
  const venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
- const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,trades:await loadVenueTrades(market,exchange)};}catch(e){return{exchange,trades:[],reason:e?.message||String(e)};}}));
+ const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:await loadVenueTrades(market,exchange)};}catch(e){return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:[],reason:e?.message||String(e)};}}));
  const value=aggregateCvd(results,{windowMinutes,now:Date.now(),minVenues:2});
  const enriched={...value,marketType:futures?"USDT-M futures":"spot",quote: futures?"USDT":quote,venues:value.venues.map(v=>({...v,reason:v.reason||results.find(r=>r.exchange===v.exchange)?.reason||null})),source:value.source+" · "+(futures?"USDT lineer kontrat miktarı temel coin'e normalize":"spot base-asset miktarı")};
  flowCache.set(key,{at:Date.now(),value:enriched});return enriched;
@@ -468,7 +475,7 @@ async function loadWhaleActivity(market){
  let exchangeFlow={ready:false,reason:"Çoklu borsa işlem akışı bekleniyor."};
  try{
   const futures=market.market_type==="futures",venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
-  const settled=await Promise.all(venues.map(async exchange=>{try{return{exchange,trades:await loadVenueTrades(market,exchange),error:null};}catch(e){return{exchange,trades:[],error:e?.message||String(e)};}}));
+  const settled=await Promise.all(venues.map(async exchange=>{try{return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:await loadVenueTrades(market,exchange),error:null};}catch(e){return{exchange,independenceGroup:await exchangeLiquidityGroup(market,exchange),trades:[],error:e?.message||String(e)};}}));
   const threshold=market.quote_asset==="TRY"?1000000:100000,all=settled.flatMap(x=>x.trades.map(t=>({...t,exchange:x.exchange})));
   const large=all.filter(t=>t.quoteNotional>=threshold).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0)).slice(0,60);
   const usable=settled.filter(x=>x.trades.length>0);
