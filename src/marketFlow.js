@@ -35,7 +35,7 @@ function aggregateCvd(venueResults=[],{maxAgeSeconds=120,windowMinutes=5,now=Dat
  return{ready:usable.length>=minVenues&&total>0,reason:usable.length<minVenues?"CVD için en az "+minVenues+" güncel borsa akışı gerekir.":null,windowMinutes,buyNotional:buy,sellNotional:sell,cvd,cvdPct:total>0?cvd/total*100:null,tradeCount:usable.reduce((s,v)=>s+v.tradeCount,0),venueCount:venues.length,usableVenueCount:usable.length,venues,quote:"USDT veya seçilen marketin ortak kotasyonu",source:"Borsaların gerçekleşmiş public trade akışları",limitations:["CVD, gerçekleşmiş işlemlerde agresör tarafını tahmin eder; emir defteri değildir.","Yalnızca aynı kotasyon ve aynı sözleşme tipi olan akışlar birleştirilmelidir.","Eksik borsa akışı sıfır işlem olarak yorumlanmaz."]};
 }
 function calculateSlippage(book,side,amountQuote){
- const amount=n(amountQuote),mid=(n(book?.bestBid)+n(book?.bestAsk))/2;
+ const amount=n(amountQuote),mid=n(book?.referenceMid)||((n(book?.bestBid)+n(book?.bestAsk))/2);
  if(!(book?.slippageReady??book?.ready)||!(mid>0)||!(amount>0))return{ready:false,reason:"En az bir güncel emir defteri ve pozitif emir tutarı gerekli."};
  const isBuy=String(side).toUpperCase()==="BUY",levels=isBuy?book.askLevelsData:book.bidLevelsData;
  let remaining=isBuy?amount:amount/mid,filledBase=0,spent=0,levelsUsed=0;
