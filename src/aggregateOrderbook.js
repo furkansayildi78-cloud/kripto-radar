@@ -34,7 +34,7 @@ function aggregateOrderBooks(results=[],{bandPct=0.5,minVenues=2,maxAgeSeconds=3
  const combineLevels=side=>{const levels=new Map();for(const venue of usable){for(const level of venue[side]||[]){const price=n(level.price),quantity=n(level.quantity);if(price>0&&quantity>0)levels.set(price,(levels.get(price)||0)+quantity);}}return[...levels.entries()].map(([price,quantity])=>({price,quantity})).sort((a,b)=>side==="bidLevelsData"?b.price-a.price:a.price-b.price);};
  const bidLevelsData=combineLevels("bidLevelsData"),askLevelsData=combineLevels("askLevelsData");
  const bestBid=bidLevelsData[0]?.price??null,bestAsk=askLevelsData[0]?.price??null;
- const crossedAcrossVenues=bestBid!=null&&bestAsk!=null&&bestBid>=bestAsk,crossVenueGapPct=crossedAcrossVenues?(bestBid/bestAsk-1)*100:null;
+ const crossedAcrossVenues=bestBid!=null&&bestAsk!=null&&bestBid>bestAsk,crossVenueGapPct=crossedAcrossVenues?(bestBid/bestAsk-1)*100:null;
  const venueIds=usable.map(x=>x.exchange).sort();
  const ageSeconds=usable.length?Math.max(...usable.map(x=>x.ageSeconds)):null;
  const spreadPct=usable.length?Math.max(...usable.map(x=>x.spreadPct)):null;
