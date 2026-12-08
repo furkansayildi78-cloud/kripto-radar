@@ -67,3 +67,5 @@ test("price alerts scan every exchange and quote independently of the visible ma
 test("alert monitoring clearly discloses foreground-only polling",()=>{assert.ok(source.includes("Uygulama kapalıyken sürekli takip sunucu bildirimi gerektirir."));});
 test("portfolio UI separates quote currencies and labels manual records as virtual",()=>{assert.ok(source.includes("Sanal portföy özeti"));assert.ok(source.includes("p.totalsByCurrency.map"));assert.ok(source.includes("TRY, USDT ve diğer kotasyonlar kur dönüşümü olmadan tek toplama çevrilmedi."));});
 test("manual portfolio trade entry rejects malformed pairs and non-finite numeric values",()=>{assert.ok(source.includes("Number.isFinite(q)||!Number.isFinite(p)||!Number.isFinite(fee)"));assert.ok(source.includes("BTC/USDT biçiminde"));});
+
+test("price alert UI supports one-time and repeat-on-crossing modes",()=>{assert.ok(source.includes("alertRepeat"));assert.ok(source.includes('repeat:alertRepeat==="REPEAT"'));assert.ok(source.includes("Her kesişimde tekrarla"));assert.ok(source.includes("TEKRAR BEKLENİYOR"));});
