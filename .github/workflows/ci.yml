@@ -11,6 +11,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,14 +24,19 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run check
+      - name: Verify live Binance TR STRK/TRY candles
+        run: node scripts/smoke-binance-tr-candles.mjs
+      - name: Verify live multi-exchange order books and CVD
+        run: node scripts/smoke-multi-exchange-flow.mjs
       - run: npm run bundle:android
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
       - name: Build standalone Android release APK
+        timeout-minutes: 15
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew --no-daemon clean assembleRelease
+          ./gradlew --no-daemon --console=plain --max-workers=2 clean assembleRelease
       - name: Verify APK contains the JavaScript bundle
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
