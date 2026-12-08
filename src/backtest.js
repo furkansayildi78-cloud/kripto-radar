@@ -30,13 +30,13 @@ function runSignalBacktest(candles=[],options={}){
  const stopAtr=clamp(optionNumber(options,"stopAtr",1.4),0.5,5);
  const targetR=clamp(optionNumber(options,"targetR",2),1,6);
  const entryMode=options.entryMode==="watch"?"watch":"strict";
- const evaluationStartIndex=Math.max(30,Math.min(rows.length-1,Math.floor(optionNumber(options,"evaluationStartIndex",30))));
  const byTime=new Map();
  for(let i=0;i<(candles||[]).length;i++){
   const c=candles[i];if(c?.is_closed===false||closeOf(c)<=0)continue;
   const key=String(c.candle_open_time||c.open_time||i);byTime.set(key,c);
  }
  const rows=[...byTime.values()].sort((a,b)=>Date.parse(a.candle_open_time||a.open_time||0)-Date.parse(b.candle_open_time||b.open_time||0));
+ const evaluationStartIndex=Math.max(30,Math.min(rows.length-1,Math.floor(optionNumber(options,"evaluationStartIndex",30))));
  if(rows.length<100)return{ready:false,reason:`Gerçekçi sinyal testi için en az 100 kapanmış mum gerekli. Mevcut: ${rows.length}.`,trades:0,winRate:null,netReturn:null,maxDrawdown:null,profitFactor:null};
  let equity=initialCapital,peak=initialCapital,maxDrawdown=0,position=null;
  const trades=[];let buySignals=0,sellSignals=0,skippedSignals=0;
