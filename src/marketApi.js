@@ -399,6 +399,43 @@ async function loadWhaleRadar(){
  return{ready:!!(whaleRadar.count||onchain.count||exchangeWhales.count),whaleRadar,onchain,exchangeWhales,fetchedAt:new Date().toISOString(),errors};
 }
 async function loadMarketLiquidations(){if(liquidationCache&&Date.now()-liquidationCache.at<60000)return liquidationCache.value;try{const payload=await json("https://coinlobster.com/api/public/liquidations");const value=normalizeLiquidations(payload);liquidationCache={at:Date.now(),value};return value;}catch(e){return{ready:false,reason:"Tasfiye verisi alınamadı: "+e.message,source:"CoinLobster"};}}
+const flowCache=new Map();
+async function loadVenueTrades(market,exchange){
+ const base=String(market.base_asset).toUpperCase(),quote=String(market.quote_asset).toUpperCase(),futures=market.market_type==="futures";
+ const symbol=futures?(exchange==="OKX"?base+"-USDT-SWAP":exchange==="KUCOIN"?base+"USDTM":exchange==="GATEIO"?base+"_USDT":base+"USDT"):(exchange==="OKX"||exchange==="KUCOIN"?base+"-"+quote:exchange==="GATEIO"?base+"_"+quote:base+quote);
+ let rows=[],contractSize=1;
+ if(futures){
+  if(exchange==="BINANCE"){rows=await json("https://fapi.binance.com/fapi/v1/aggTrades?symbol="+symbol+"&limit=1000");}
+  else if(exchange==="BYBIT"){const x=await json("https://api.bybit.com/v5/market/recent-trade?category=linear&symbol="+symbol+"&limit=1000");if(x.retCode!==0)throw new Error(x.retMsg);rows=x.result?.list||[];}
+  else if(exchange==="OKX"){const x=await json("https://www.okx.com/api/v5/market/trades?instId="+symbol+"&limit=500");if(x.code!=="0")throw new Error(x.msg);rows=x.data||[];}
+  else if(exchange==="KUCOIN"){const x=await json("https://api-futures.kucoin.com/api/v1/trade/history?symbol="+symbol);if(x.code!=="200000")throw new Error(x.msg);rows=x.data?.data||x.data||[];}
+  else if(exchange==="GATEIO"){rows=await json("https://api.gateio.ws/api/v4/futures/usdt/trades?contract="+symbol+"&limit=1000");}
+  else throw new Error("Vadeli işlem akışı desteklenmiyor.");
+  const mid=rows.length?numeric(rows[0].price??rows[0].p??rows[0].px):1;
+  contractSize=await futuresContractSize(exchange,symbol,base,mid);
+ }else{
+  if(exchange==="BINANCE"){rows=await json("https://data-api.binance.vision/api/v3/aggTrades?symbol="+symbol+"&limit=1000");}
+  else if(exchange==="BINANCE_TR"){rows=await json("https://api.binance.me/api/v3/aggTrades?symbol="+symbol+"&limit=1000");}
+  else if(exchange==="BYBIT"){const x=await json("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+symbol+"&limit=1000");if(x.retCode!==0)throw new Error(x.retMsg);rows=x.result?.list||[];}
+  else if(exchange==="OKX"){const x=await json("https://www.okx.com/api/v5/market/trades?instId="+symbol+"&limit=500");if(x.code!=="0")throw new Error(x.msg);rows=x.data||[];}
+  else if(exchange==="KUCOIN"){const x=await json("https://api.kucoin.com/api/v1/market/histories?symbol="+symbol);if(x.code!=="200000")throw new Error(x.msg);rows=x.data||[];}
+  else if(exchange==="GATEIO"){rows=await json("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+symbol+"&limit=1000");}
+  else throw new Error("Spot işlem akışı desteklenmiyor.");
+ }
+ return normalizeTrades(exchange,market.market_type,rows,contractSize);
+}
+async function loadAggregatedCvd(market,windowMinutes=5){
+ if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"CVD için market kimliği eksik."};
+ const futures=market.market_type==="futures";
+ if(futures&&String(market.quote_asset).toUpperCase()!=="USDT")return{ready:false,reason:"CVD yalnızca USDT-margined lineer vadeli kontratlarda karşılaştırılır."};
+ const key=[market.base_asset,market.quote_asset,market.market_type,windowMinutes].join("|"),old=flowCache.get(key);
+ if(old&&Date.now()-old.at<10000)return old.value;
+ const venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
+ const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,trades:await loadVenueTrades(market,exchange)};}catch(e){return{exchange,trades:[],reason:e?.message||String(e)};}}));
+ const value=aggregateCvd(results,{windowMinutes,now:Date.now(),minVenues:2});
+ const enriched={...value,marketType:futures?"USDT-M futures":"spot",quote: futures?"USDT":quote,venues:value.venues.map(v=>({...v,reason:v.reason||results.find(r=>r.exchange===v.exchange)?.reason||null})),source:value.source+" · "+(futures?"USDT lineer kontrat miktarı temel coin'e normalize":"spot base-asset miktarı")};
+ flowCache.set(key,{at:Date.now(),value:enriched});return enriched;
+}
 async function loadWhaleActivity(market){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"Market bilgisi eksik."};
  const coin=String(market.base_asset).toUpperCase(),cacheKey=coin,old=onchainWhaleCache.get(cacheKey);
@@ -439,4 +476,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadAggregatedCvd,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
