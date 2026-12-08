@@ -16,7 +16,9 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  const last=rows.at(-1),price=n(market.price),candleClose=close(last);
  if(price<=0)return{ready:false,status:"CANLI FİYAT YOK",reason:"Güncel borsa ticker fiyatı doğrulanmadı. Geçmiş kapanış fiyatından güncel alım/satım senaryosu üretilmez."};
  const priceGap=Math.abs(candleClose-price)/price;
- if(candleClose<=0||priceGap>.12)return{ready:false,status:"VERİ EŞLEŞME HATASI",reason:"Canlı fiyat ile son kapanmış mum uyuşmuyor; aradaki fark %"+(priceGap*100).toFixed(2)+". Yanlış hedef/stop üretmemek için analiz durduruldu.",confidence:null,price,candleClose,priceGap,source:"Canlı ticker + kapanmış mum kontrolü"};
+ const recentVolatilityPct=rows.slice(-15).reduce((sum,x)=>sum+((high(x)-low(x))/Math.max(close(x),1e-12))*100,0)/Math.max(1,Math.min(15,rows.length));
+ const maxPriceGapPct=Math.min(8,Math.max(2.5,recentVolatilityPct*2.5));
+ if(candleClose<=0||priceGap>maxPriceGapPct/100)return{ready:false,status:"VERİ EŞLEŞME HATASI",reason:"Canlı fiyat ile son kapanmış mum uyuşmuyor; fark %"+(priceGap*100).toFixed(2)+", bu marketin oynaklığına göre izin verilen üst sınır %"+maxPriceGapPct.toFixed(2)+". Yanlış hedef/stop üretmemek için analiz durduruldu.",confidence:null,price,candleClose,priceGap,maxPriceGapPct,source:"Canlı ticker + kapanmış mum kontrolü"};
  const closes=rows.map(close),fast=ema(closes,9),slow=ema(closes,21),r=rsi(closes),trend=fast.at(-1)>slow.at(-1),momentum=(closes.at(-1)/closes.at(-4)-1)*100;
  const recent=rows.slice(-30),support=Math.min(...recent.map(low)),resistance=Math.max(...recent.map(high));
  const tr=rows.slice(-15).map((x,i)=>{const prev=close(rows[Math.max(0,rows.length-15+i-1)]);return Math.max(high(x)-low(x),Math.abs(high(x)-prev),Math.abs(low(x)-prev));});
