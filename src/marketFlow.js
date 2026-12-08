@@ -36,7 +36,7 @@ function aggregateCvd(venueResults=[],{maxAgeSeconds=120,windowMinutes=5,now=Dat
 }
 function calculateSlippage(book,side,amountQuote){
  const amount=n(amountQuote),mid=(n(book?.bestBid)+n(book?.bestAsk))/2;
- if(!book?.ready||!(mid>0)||!(amount>0))return{ready:false,reason:"Geçerli emir defteri ve pozitif emir tutarı gerekli."};
+ if(!(book?.slippageReady??book?.ready)||!(mid>0)||!(amount>0))return{ready:false,reason:"En az bir güncel emir defteri ve pozitif emir tutarı gerekli."};
  const isBuy=String(side).toUpperCase()==="BUY",levels=isBuy?book.askLevelsData:book.bidLevelsData;
  let remaining=isBuy?amount:amount/mid,filledBase=0,spent=0,levelsUsed=0;
  for(const level of levels||[]){const price=n(level.price),available=n(level.quantity);if(!(price>0&&available>0))continue;const take=isBuy?Math.min(available,remaining/price):Math.min(available,remaining);if(take<=0)continue;filledBase+=take;spent+=take*price;remaining-=isBuy?take*price:take;levelsUsed++;if(remaining<=1e-10)break;}
@@ -45,9 +45,10 @@ function calculateSlippage(book,side,amountQuote){
  return{ready:true,side:isBuy?"BUY":"SELL",requestedQuote:amount,filledQuote:spent,filledBase,averagePrice,midPrice:mid,slippagePct,fillPct,unfilledQuote:Math.max(0,amount-spent),levelsUsed,source:"Görünen emir defteri snapshot simülasyonu",warning:fillPct<99.99?"İstenen emir tutarının tamamı ilk 20 kademede karşılanamıyor.":"Gerçek emir yönlendirmesi değildir; emirler değişebilir veya iptal edilebilir."};
 }
 function calculateDepthChange(history=[],current,{windowMs=60000,now=Date.now()}={}){
- if(!current?.ready)return{ready:false,reason:"Güncel emir defteri yok."};
- const previous=[...history].filter(x=>x?.at&&now-x.at>=windowMs&&x.book?.ready).sort((a,b)=>b.at-a.at)[0];
- if(!previous)return{ready:false,reason:"Derinlik değişimi için en az "+Math.round(windowMs/1000)+" saniyelik karşılaştırma geçmişi biriktiriliyor."};
+ if(!(current?.depthReady??current?.ready))return{ready:false,reason:"Güncel emir defteri yok."};
+ const currentVenues=Array.isArray(current.venueIds)?[...current.venueIds].sort().join("|"):null;
+ const previous=[...history].filter(x=>x?.at&&now-x.at>=windowMs&&(x.book?.depthReady??x.book?.ready)&&((Array.isArray(x.book?.venueIds)?[...x.book.venueIds].sort().join("|"):null)===currentVenues)).sort((a,b)=>b.at-a.at)[0];
+ if(!previous)return{ready:false,reason:"Aynı borsa kapsamındaki derinlik değişimi için en az "+Math.round(windowMs/1000)+" saniyelik karşılaştırma geçmişi biriktiriliyor."};
  const delta=(a,b)=>b>0?(a/b-1)*100:null;
  return{ready:true,windowMs,previousAt:previous.at,bidDepthChangePct:delta(current.bidDepth,previous.book.bidDepth),askDepthChangePct:delta(current.askDepth,previous.book.askDepth),bidShareChangePct:(current.bidShare??0)-(previous.book.bidShare??0),source:"Aynı parite ve aynı borsa kapsamındaki snapshot karşılaştırması",warning:"Derinlikteki emirler iptal edilebilir; değişim gerçekleşmiş işlem değildir."};
 }
