@@ -69,3 +69,6 @@ test("portfolio UI separates quote currencies and labels manual records as virtu
 test("manual portfolio trade entry rejects malformed pairs and non-finite numeric values",()=>{assert.ok(source.includes("Number.isFinite(q)||!Number.isFinite(p)||!Number.isFinite(fee)"));assert.ok(source.includes("BTC/USDT biçiminde"));});
 
 test("price alert UI supports one-time and repeat-on-crossing modes",()=>{assert.ok(source.includes("alertRepeat"));assert.ok(source.includes('repeat:alertRepeat==="REPEAT"'));assert.ok(source.includes("Her kesişimde tekrarla"));assert.ok(source.includes("TEKRAR BEKLENİYOR"));});
+
+test("profile supports sharing a validated backup and restoring it to local storage",()=>{assert.ok(source.includes("buildBackup({favorites,trades,alerts})"));assert.ok(source.includes("Share.share"));assert.ok(source.includes("parseBackup(backupText)"));assert.ok(source.includes("AsyncStorage.multiSet"));assert.ok(source.includes("YEDEĞİ DIŞA AKTAR"));assert.ok(source.includes("YEDEĞİ GERİ YÜKLE"));});
+test("profile does not claim automatic cloud sync or real exchange account linking is active",()=>{assert.ok(source.includes("Otomatik bulut senkronizasyonu, gerçek borsa bakiyesi ve üretken AI bağlantısı henüz etkin değil."));});
