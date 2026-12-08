@@ -165,7 +165,7 @@ async function loadOrderBook(market){
  // Exchanges commonly expose order-book timestamps in Unix seconds; convert them instead of
  // silently replacing them with the device receive time (which falsely reports age 0).
  const fetchedAt=Number.isFinite(rawTimestamp)&&rawTimestamp>1e12?rawTimestamp: Number.isFinite(rawTimestamp)&&rawTimestamp>1e9?rawTimestamp*1000:Date.now();
- return calculateOrderBook(bids,asks,fetchedAt);
+ const normalized=calculateOrderBook(bids,asks,fetchedAt);if(!normalized.ready)return normalized;return{...normalized,sourceRoute:raw?.sourceRoute||exchange,independenceGroup:exchange==="BINANCE"||(exchange==="BINANCE_TR"&&raw?.sourceRoute==="MAIN")?"BINANCE_GLOBAL":exchange};
 }
 async function loadAggregatedOrderBook(market){
  if(!market?.base_asset||!market?.quote_asset)throw new Error("Çoklu emir defteri için market kimliği eksik.");
