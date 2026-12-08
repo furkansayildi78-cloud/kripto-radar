@@ -352,8 +352,8 @@ async function loadCoinNews(market){
  settled.forEach((r,index)=>{
   if(r.status!=="fulfilled"){errors.push({source:feeds[index].source,error:String(r.reason?.message||r.reason)});return;}
   const xml=String(r.value||"");
-  for(const match of xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)){
-   const block=match[1],title=cleanRssText(block.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]),description=cleanRssText(block.match(/<description[^>]*>([\\s\\S]*?)<\\/description>/i)?.[1]),link=cleanRssText(block.match(/<link[^>]*>([\\s\\S]*?)<\\/link>/i)?.[1]),pub=cleanRssText(block.match(/<pubDate[^>]*>([\\s\\S]*?)<\\/pubDate>/i)?.[1]);
+  for(const match of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)){
+   const block=match[1],title=cleanRssText(block.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]),description=cleanRssText(block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1]),link=cleanRssText(block.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1]),pub=cleanRssText(block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1]);
    const hay=(title+" "+description).toUpperCase();
    if(!new RegExp("(^|[^A-Z0-9])"+coin+"([^A-Z0-9]|$)","i").test(hay))continue;
    const publishedAt=Date.parse(pub);items.push({title,description:description.slice(0,420),url:link||null,publishedAt:Number.isFinite(publishedAt)?new Date(publishedAt).toISOString():null,source:feeds[index].source,coin});
