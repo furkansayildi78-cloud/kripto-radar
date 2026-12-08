@@ -54,7 +54,7 @@ function calculateDepthChange(history=[],current,{windowMs=60000,now=Date.now()}
 function normalizeContractDepth(bids=[],asks=[],contractSizeBase,exchange=""){
  const multiplier=n(contractSizeBase);
  if(!(multiplier>0))return{ready:false,reason:exchange+" kontrat çarpanı doğrulanamadı; vadeli derinlik güvenli biçimde normalize edilmedi."};
- const convert=rows=>(rows||[]).map(x=>{const p=n(Array.isArray(x)?x[0]:x.p??x.price),q=n(Array.isArray(x)?x[1]:x.s??x.size);return[p,q*multiplier];}).filter(x=>x[0]>0&&x[1]>0);
+ const convert=rows=>(rows||[]).map(x=>{const p=n(Array.isArray(x)?x[0]:x.p??x.price),q=Math.abs(n(Array.isArray(x)?x[1]:x.s??x.size));return[p,q*multiplier];}).filter(x=>x[0]>0&&x[1]>0);
  const b=convert(bids),a=convert(asks);
  if(!b.length||!a.length)return{ready:false,reason:exchange+" vadeli emir defteri boş veya geçersiz."};
  return{ready:true,bids:b,asks:a,contractSizeBase:multiplier,quantityUnit:"BASE_ASSET",quoteAsset:"USDT",source:exchange+" USDT-margined futures · contract size normalized to base asset"};
