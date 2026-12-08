@@ -26,6 +26,8 @@ jobs:
       - run: npm run check
       - name: Verify live Binance TR STRK/TRY candles
         run: node scripts/smoke-binance-tr-candles.mjs
+      - name: Verify live multi-exchange order books and CVD
+        run: node scripts/smoke-multi-exchange-flow.mjs
       - run: npm run bundle:android
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
