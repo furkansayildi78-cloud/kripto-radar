@@ -4,6 +4,7 @@ function buildBackup({favorites=[],trades=[],alerts=[],exportedAt=new Date().toI
 }
 function parseBackup(input){
  let value;
+ if(typeof input==="string"&&input.length>2000000)return{valid:false,reason:"Yedek metni 2 MB sınırını aşıyor."};
  try{value=typeof input==="string"?JSON.parse(input):input;}catch{return{valid:false,reason:"Yedek metni geçerli JSON değil."};}
  if(!value||typeof value!=="object"||value.app!=="Kripto Radar"||value.schemaVersion!==1)return{valid:false,reason:"Bu dosya desteklenen Kripto Radar yedeği değil."};
  for(const key of ["favorites","trades","alerts"]){if(!Array.isArray(value[key]))return{valid:false,reason:"Yedek içinde "+key+" listesi eksik veya geçersiz."};if(value[key].length>MAX_RECORDS)return{valid:false,reason:key+" listesi izin verilen kayıt sınırını aşıyor."};}
