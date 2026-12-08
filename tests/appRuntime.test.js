@@ -46,7 +46,7 @@ test("navigation marks dashboard position for restoration before leaving home or
 });
 test("coin detail displays chronological out-of-sample backtest metrics",()=>{
  assert.ok(source.includes("runWalkForwardBacktest"));
- assert.ok(source.includes("İleri dönem doğrulaması"));
+ assert.ok(source.includes("Geçmiş dış örnek testi · son %30"));
  assert.ok(source.includes("oos.validation.netReturn"));
 });
 
@@ -56,4 +56,4 @@ test("selected coin renders the Detail element instead of a plain object child",
 
 test("coin detail displays explicit score factors and states that score is not a win probability",()=>{assert.ok(source.includes("Teknik analiz · puan dökümü"));assert.ok(source.includes("başarı olasılığı veya kazanma yüzdesi değildir"));assert.ok(source.includes("signal?.scoreBreakdown"));});
 test("coin detail displays both upside profit-taking and downside risk levels in quote currency",()=>{assert.ok(source.includes("Yukarı senaryo · kâr alma izleme bölgesi"));assert.ok(source.includes("Aşağı senaryo · destek / risk azaltma"));assert.ok(source.includes("a.upsideTarget1"));assert.ok(source.includes("a.downsideTarget1"));assert.ok(source.includes("selected.quote_asset"));});
-test("order book card warns when depth is stale or spread is too wide",()=>{assert.ok(source.includes("ESKİ VERİ · TEYİTTE KULLANILMIYOR"));assert.ok(source.includes("MAKAS GENİŞ"));assert.ok(source.includes("30 saniye ve spread en fazla %0,35"));});
+test("coin detail displays multi-exchange order depth and per-venue freshness",()=>{assert.ok(source.includes("Çoklu borsa emir derinliği · aynı parite"));assert.ok(source.includes("loadAggregatedOrderBook"));assert.ok(source.includes("orderBook?.venues"));assert.ok(source.includes("timestampKind"));});\ntest("strategy timeframes refresh periodically instead of freezing on initial coin selection",()=>{assert.ok(source.includes("setInterval(pull,60000)"));assert.ok(source.includes("dataAsOf"));});
