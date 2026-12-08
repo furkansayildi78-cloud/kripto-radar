@@ -436,7 +436,7 @@ async function loadVenueTrades(market,exchange){
   contractSize=await futuresContractSize(exchange,symbol,base,mid);
  }else{
   if(exchange==="BINANCE"){rows=await json("https://data-api.binance.vision/api/v3/aggTrades?symbol="+symbol+"&limit=1000");}
-  else if(exchange==="BINANCE_TR"){rows=await json("https://api.binance.me/api/v3/aggTrades?symbol="+symbol+"&limit=1000");}
+  else if(exchange==="BINANCE_TR"){const types=await getBinanceTrSymbolTypes(),kind=types.get(base+"/"+quote);if(kind!=null&&Number(kind)!==1)throw new Error("Binance TR NEXT/NEXTME gerçekleşmiş toplu işlem uç noktası doğrulanmadı; CVD için bu kaynak kullanılmadı.");rows=await json("https://api.binance.me/api/v3/aggTrades?symbol="+symbol+"&limit=1000");}
   else if(exchange==="BYBIT"){const x=await json("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+symbol+"&limit=1000");if(x.retCode!==0)throw new Error(x.retMsg);rows=x.result?.list||[];}
   else if(exchange==="OKX"){const x=await json("https://www.okx.com/api/v5/market/trades?instId="+symbol+"&limit=500");if(x.code!=="0")throw new Error(x.msg);rows=x.data||[];}
   else if(exchange==="KUCOIN"){const x=await json("https://api.kucoin.com/api/v1/market/histories?symbol="+symbol);if(x.code!=="200000")throw new Error(x.msg);rows=x.data||[];}
