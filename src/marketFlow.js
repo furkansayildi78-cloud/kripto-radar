@@ -6,8 +6,8 @@ function normalizeTrades(exchange,marketType,rows=[],contractSizeBase=1){
   if(exchange==="BINANCE"||exchange==="BINANCE_TR"){price=n(t.p);qty=n(t.q);time=n(t.T||t.time);buyerIsMaker=!!t.m;}
   else if(exchange==="BYBIT"){price=n(t.price);qty=n(t.size);time=n(t.time);buyerIsMaker=String(t.side).toLowerCase()==="sell";}
   else if(exchange==="OKX"){price=n(t.px);qty=n(t.sz);time=n(t.ts);buyerIsMaker=String(t.side).toLowerCase()==="sell";}
-  else if(exchange==="KUCOIN"){price=n(t.price);qty=n(t.size);time=n(t.time||t.createdAt);buyerIsMaker=String(t.side).toLowerCase()==="sell";}
-  else if(exchange==="GATEIO"){price=n(t.price);qty=Math.abs(n(t.amount??t.size));time=n(t.create_time_ms||t.create_time);buyerIsMaker=String(t.side).toLowerCase()==="sell";}
+  else if(exchange==="KUCOIN"){price=n(t.price);qty=n(t.size);time=n(t.time||t.ts||t.createdAt);buyerIsMaker=String(t.side).toLowerCase()==="sell";}
+  else if(exchange==="GATEIO"){price=n(t.price);const signedQty=n(t.amount??t.size);qty=Math.abs(signedQty);time=n(t.create_time_us||t.create_time_ms||t.create_time);buyerIsMaker=t.side!=null?String(t.side).toLowerCase()==="sell":signedQty<0;}
   else continue;
   if(!(price>0&&qty>0))continue;
   const multiplier=marketType==="futures"?n(contractSizeBase):1;
