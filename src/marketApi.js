@@ -3,6 +3,7 @@ const {normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeW
 const {calculateOrderBook}=require("./orderbook");
 const {aggregateOrderBooks}=require("./aggregateOrderbook");
 const {validateCandleFreshness}=require("./candleFreshness");
+const {normalizeTrades,aggregateCvd,normalizeContractDepth}=require("./marketFlow");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
 const PAGE=1000;
@@ -120,59 +121,86 @@ async function loadMarkets({limit=5000,exchange="Tümü",marketType="Tümü",quo
  // Rows without verified prices remain explicitly marked VERİ YOK; never invent prices or signals.
  return rows;
 }
+async function futuresContractSize(exchange,symbol,base,mid){
+ if(exchange==="BINANCE"||exchange==="BYBIT")return 1;
+ if(exchange==="OKX"){
+  const x=await json("https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId="+encodeURIComponent(symbol));
+  if(x.code!=="0"||!x.data?.[0])throw new Error("OKX kontrat bilgisi alınamadı.");
+  const d=x.data[0],ct=numeric(d.ctVal);
+  if(!(ct>0))throw new Error("OKX ctVal geçersiz.");
+  return String(d.ctValCcy||"").toUpperCase()===base.toUpperCase()?ct:ct/mid;
+ }
+ if(exchange==="KUCOIN"){
+  const x=await json("https://api-futures.kucoin.com/api/v1/contracts/"+encodeURIComponent(symbol));
+  const d=x.data||{},mult=numeric(d.multiplier);
+  if(x.code!=="200000"||!(mult>0))throw new Error("KuCoin kontrat çarpanı alınamadı.");
+  return mult;
+ }
+ if(exchange==="GATEIO"){
+  const d=await json("https://api.gateio.ws/api/v4/futures/usdt/contracts/"+encodeURIComponent(symbol));
+  const mult=numeric(d.quanto_multiplier);
+  if(!(mult>0))throw new Error("Gate.io quanto_multiplier alınamadı.");
+  return mult;
+ }
+ throw new Error(exchange+" vadeli kontrat çarpanı desteklenmiyor.");
+}
+function numeric(v){const x=Number(v);return Number.isFinite(x)?x:0;}
 async function loadOrderBook(market){
  if(!market?.base_asset||!market?.quote_asset)throw new Error("Emir defteri için market kimliği eksik.");
- if(market.market_type!=="spot")return{ready:false,reason:"Vadeli kontrat miktarları borsalar arasında farklı sözleşme çarpanları kullanır. Normalize edilmeden emir derinliği karşılaştırması gösterilmiyor."};
- const base=String(market.base_asset).toUpperCase(),quote=String(market.quote_asset).toUpperCase();
- const exchange=market.exchangeCode;
- let raw;
- if(exchange==="BINANCE"){
+ const base=String(market.base_asset).toUpperCase(),quote=String(market.quote_asset).toUpperCase(),exchange=market.exchangeCode,type=market.market_type;
+ const futures=type==="futures";
+ if(futures&&quote!=="USDT")return{ready:false,reason:"Çoklu vadeli derinlik yalnızca USDT-margined lineer kontratlarda karşılaştırılır; farklı teminat para birimleri karıştırılmaz."};
+ if(!futures&&type!=="spot")return{ready:false,reason:"Desteklenmeyen market türü."};
+ const symbol=futures?(exchange==="OKX"?base+"-USDT-SWAP":exchange==="KUCOIN"?base+"USDTM":exchange==="GATEIO"?base+"_USDT":base+"USDT"):(exchange==="OKX"||exchange==="KUCOIN"?base+"-"+quote:exchange==="GATEIO"?base+"_"+quote:base+quote);
+ let raw,sourceRoute=exchange,rawTimestamp=null;
+ if(futures){
+  if(exchange==="BINANCE"){raw=await json("https://fapi.binance.com/fapi/v1/depth?symbol="+symbol+"&limit=20");}
+  else if(exchange==="BYBIT"){const x=await json("https://api.bybit.com/v5/market/orderbook?category=linear&symbol="+symbol+"&limit=50");if(x.retCode!==0)throw new Error("Bybit futures order book: "+x.retMsg);raw=x.result;}
+  else if(exchange==="OKX"){const x=await json("https://www.okx.com/api/v5/market/books?instId="+symbol+"&sz=20");if(x.code!=="0")throw new Error("OKX futures order book: "+x.msg);raw=x.data?.[0];}
+  else if(exchange==="KUCOIN"){const x=await json("https://api-futures.kucoin.com/api/v1/level2_20?symbol="+symbol);if(x.code!=="200000")throw new Error("KuCoin futures order book: "+x.msg);raw=x.data;}
+  else if(exchange==="GATEIO"){raw=await json("https://api.gateio.ws/api/v4/futures/usdt/order_book?contract="+symbol+"&limit=20");}
+  else throw new Error("Bu borsada USDT-margined futures order book desteklenmiyor.");
+  const bids=raw?.bids??raw?.b??[],asks=raw?.asks??raw?.a??[];
+  const bestBid=numeric(Array.isArray(bids[0])?bids[0][0]:bids[0]?.p),bestAsk=numeric(Array.isArray(asks[0])?asks[0][0]:asks[0]?.p);
+  const mid=(bestBid+bestAsk)/2;if(!(mid>0))throw new Error("Vadeli emir defterinde geçerli orta fiyat yok.");
+  const contractSizeBase=await futuresContractSize(exchange,symbol,base,mid);
+  const normalized=normalizeContractDepth(bids,asks,contractSizeBase,exchange);
+  if(!normalized.ready)return normalized;
+  raw={bids:normalized.bids,asks:normalized.asks,contractSizeBase,sourceRoute:exchange};
+  rawTimestamp=raw.timestamp??null;
+ }else if(exchange==="BINANCE"){
   raw=await json("https://data-api.binance.vision/api/v3/depth?symbol="+base+quote+"&limit=20");
  }else if(exchange==="BINANCE_TR"){
-  const pair=base+"/"+quote;let symbolTypes=null;
-  try{symbolTypes=await getBinanceTrSymbolTypes();}catch{}
+  const pair=base+"/"+quote;let symbolTypes=null;try{symbolTypes=await getBinanceTrSymbolTypes();}catch{}
   const symbolType=symbolTypes?.get(pair),compact=base+quote,underscored=base+"_"+quote;
-  const candidates=Number(symbolType)===1
-   ?[{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"}]
-   :Number(symbolType)===3
-    ?[{url:"https://cloudme-tr.2meta.app/api/v1/depth",symbol:underscored,route:"NEXTME"}]
-    :Number(symbolType)===2
-     ?[{url:"https://www.binance.tr/api/v1/depth",symbol:underscored,route:"NEXT"},{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"}]
-     :[{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"},{url:"https://www.binance.tr/api/v1/depth",symbol:underscored,route:"NEXT"},{url:"https://cloudme-tr.2meta.app/api/v1/depth",symbol:underscored,route:"NEXTME"}];
-  const errors=[];let found=null;
-  for(const candidate of candidates){try{const envelope=await json(candidate.url+"?symbol="+encodeURIComponent(candidate.symbol)+"&limit=20");if(Number(envelope?.code)===0&&envelope.data&&Array.isArray(envelope.data.bids)&&Array.isArray(envelope.data.asks)){found={book:envelope.data,timestamp:envelope.timestamp,route:candidate.route};break;}if(Array.isArray(envelope?.bids)&&Array.isArray(envelope?.asks)){found={book:envelope,timestamp:envelope.timestamp,route:candidate.route};break;}errors.push(candidate.route+": "+(envelope?.msg||"alış/satış kademesi bulunamadı"));}catch(e){errors.push(candidate.route+": "+e.message);}}
-  if(!found)throw new Error("Binance TR emir defteri alınamadı ("+pair+"): "+errors.join(" | "));
-  raw={...found.book,timestamp:found.timestamp,sourceRoute:found.route};
+  const candidates=Number(symbolType)===1?[{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"}]:Number(symbolType)===3?[{url:"https://cloudme-tr.2meta.app/api/v1/depth",symbol:underscored,route:"NEXTME"}]:Number(symbolType)===2?[{url:"https://www.binance.tr/api/v1/depth",symbol:underscored,route:"NEXT"},{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"}]:[{url:"https://api.binance.me/api/v3/depth",symbol:compact,route:"MAIN"},{url:"https://www.binance.tr/api/v1/depth",symbol:underscored,route:"NEXT"},{url:"https://cloudme-tr.2meta.app/api/v1/depth",symbol:underscored,route:"NEXTME"}];
+  const errors=[];let found=null;for(const candidate of candidates){try{const envelope=await json(candidate.url+"?symbol="+encodeURIComponent(candidate.symbol)+"&limit=20");if(Number(envelope?.code)===0&&envelope.data&&Array.isArray(envelope.data.bids)&&Array.isArray(envelope.data.asks)){found={book:envelope.data,timestamp:envelope.timestamp,route:candidate.route};break;}if(Array.isArray(envelope?.bids)&&Array.isArray(envelope?.asks)){found={book:envelope,timestamp:envelope.timestamp,route:candidate.route};break;}errors.push(candidate.route+": "+(envelope?.msg||"kademeler bulunamadı"));}catch(e){errors.push(candidate.route+": "+e.message);}}
+  if(!found)throw new Error("Binance TR emir defteri alınamadı: "+errors.join(" | "));
+  raw={...found.book,timestamp:found.timestamp};sourceRoute=found.route;rawTimestamp=found.timestamp;
  }else if(exchange==="BYBIT"){
-  const x=await json("https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+base+quote+"&limit=50");
-  if(x.retCode!==0)throw new Error("Bybit order book: "+x.retMsg);
-  raw=x.result;
+  const x=await json("https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+base+quote+"&limit=50");if(x.retCode!==0)throw new Error("Bybit order book: "+x.retMsg);raw=x.result;
  }else if(exchange==="OKX"){
-  const x=await json("https://www.okx.com/api/v5/market/books?instId="+base+"-"+quote+"&sz=20");
-  if(x.code!=="0")throw new Error("OKX order book: "+x.msg);
-  raw=x.data?.[0];
+  const x=await json("https://www.okx.com/api/v5/market/books?instId="+base+"-"+quote+"&sz=20");if(x.code!=="0")throw new Error("OKX order book: "+x.msg);raw=x.data?.[0];
  }else if(exchange==="KUCOIN"){
-  const x=await json("https://api.kucoin.com/api/v1/market/orderbook/level2_20?symbol="+base+"-"+quote);
-  if(x.code!=="200000")throw new Error("KuCoin order book: "+x.msg);
-  raw=x.data;
+  const x=await json("https://api.kucoin.com/api/v1/market/orderbook/level2_20?symbol="+base+"-"+quote);if(x.code!=="200000")throw new Error("KuCoin order book: "+x.msg);raw=x.data;
  }else if(exchange==="GATEIO"){
   raw=await json("https://api.gateio.ws/api/v4/spot/order_book?currency_pair="+base+"_"+quote+"&limit=20");
- }else{
-  return{ready:false,reason:"Bu borsa için spot emir defteri bağlantısı henüz desteklenmiyor."};
- }
+ }else throw new Error("Bu borsa için spot emir defteri desteklenmiyor.");
  const bids=raw?.bids??raw?.b??[],asks=raw?.asks??raw?.a??[];
- const rawTimestamp=Number(raw?.timestamp??raw?.time??raw?.ts);
- // Exchanges commonly expose order-book timestamps in Unix seconds; convert them instead of
- // silently replacing them with the device receive time (which falsely reports age 0).
- const fetchedAt=Number.isFinite(rawTimestamp)&&rawTimestamp>1e12?rawTimestamp: Number.isFinite(rawTimestamp)&&rawTimestamp>1e9?rawTimestamp*1000:Date.now();
- const timestampKind=Number.isFinite(rawTimestamp)&&rawTimestamp>1e9?"EXCHANGE_TIMESTAMP":"RECEIVED_AT";const normalized=calculateOrderBook(bids,asks,fetchedAt,timestampKind);if(!normalized.ready)return normalized;return{...normalized,sourceRoute:raw?.sourceRoute||exchange,independenceGroup:exchange==="BINANCE"||(exchange==="BINANCE_TR"&&raw?.sourceRoute==="MAIN")?"BINANCE_GLOBAL":exchange};
+ const timestamp=rawTimestamp??raw?.timestamp??raw?.time??raw?.ts,rawTimestampNum=Number(timestamp);
+ const fetchedAt=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e12?rawTimestampNum:Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?rawTimestampNum*1000:Date.now();
+ const timestampKind=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?"EXCHANGE_TIMESTAMP":"RECEIVED_AT";
+ const normalized=calculateOrderBook(bids,asks,fetchedAt,timestampKind);if(!normalized.ready)return normalized;
+ return{...normalized,marketType:type,quoteAsset:futures?"USDT":quote,contractSizeBase:futures?raw.contractSizeBase:null,sourceRoute,independenceGroup:exchange==="BINANCE"||(exchange==="BINANCE_TR"&&sourceRoute==="MAIN")?"BINANCE_GLOBAL":exchange};
 }
 async function loadAggregatedOrderBook(market){
  if(!market?.base_asset||!market?.quote_asset)throw new Error("Çoklu emir defteri için market kimliği eksik.");
- if(market.market_type!=="spot")return{ready:false,reason:"Çoklu borsa derinliği şu an spot marketlerde etkin. Vadeli kontrat çarpanları ve sözleşme büyüklükleri normalize edilmeden birleştirilmez.",venues:[],venueCount:0,usableVenueCount:0};
- const venues=["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
- const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,book:await loadOrderBook({...market,exchangeCode:exchange})};}catch(error){return{exchange,book:{ready:false,reason:error?.message||String(error)}};}}));
- return aggregateOrderBooks(results);
+ const futures=market.market_type==="futures";
+ if(futures&&String(market.quote_asset).toUpperCase()!=="USDT")return{ready:false,reason:"Yalnızca USDT-margined lineer vadeli kontratlar birleştirilir.",venues:[],venueCount:0,usableVenueCount:0};
+ const venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
+ const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,book:await loadOrderBook({...market,exchangeCode:exchange,market_type:futures?"futures":"spot"})};}catch(error){return{exchange,book:{ready:false,reason:error?.message||String(error)}};}}));
+ const result=aggregateOrderBooks(results);
+ return{...result,marketType:futures?"futures":"spot",quoteAsset:futures?"USDT":market.quote_asset,contractNormalization:futures?"Base-asset quantity via verified exchange contract multiplier":"Native spot base-asset quantity"};
 }
 const candleCache=new Map();
 const candleIntervalMs={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
