@@ -38,12 +38,11 @@ function calculateSlippage(book,side,amountQuote){
  const amount=n(amountQuote),mid=(n(book?.bestBid)+n(book?.bestAsk))/2;
  if(!book?.ready||!(mid>0)||!(amount>0))return{ready:false,reason:"Geçerli emir defteri ve pozitif emir tutarı gerekli."};
  const isBuy=String(side).toUpperCase()==="BUY",levels=isBuy?book.askLevelsData:book.bidLevelsData;
- let remainingBase=isBuy?amount/mid:amount/mid,filledBase=0,spent=0;
- for(const level of levels||[]){const price=n(level.price),available=n(level.quantity);if(!(price>0&&available>0))continue;const take=Math.min(remainingBase,available);filledBase+=take;spent+=take*price;remainingBase-=take;if(remainingBase<=1e-12)break;}
- const filledQuote=filledBase*mid,requestedBase=amount/mid,fillPct=requestedBase>0?filledBase/requestedBase*100:0;
+ let remaining=isBuy?amount:amount/mid,filledBase=0,spent=0,levelsUsed=0;
+ for(const level of levels||[]){const price=n(level.price),available=n(level.quantity);if(!(price>0&&available>0))continue;const take=isBuy?Math.min(available,remaining/price):Math.min(available,remaining);if(take<=0)continue;filledBase+=take;spent+=take*price;remaining-=isBuy?take*price:take;levelsUsed++;if(remaining<=1e-10)break;}
  if(filledBase<=0)return{ready:false,reason:"İstenen miktar için defterde likidite yok."};
- const averagePrice=spent/filledBase,slippagePct=(isBuy?averagePrice/mid-1:1-averagePrice/mid)*100;
- return{ready:true,side:isBuy?"BUY":"SELL",requestedQuote:amount,filledQuote,filledBase,averagePrice,midPrice:mid,slippagePct,fillPct,unfilledQuote:Math.max(0,amount-filledQuote),levelsUsed:(levels||[]).length,source:"Görünen emir defteri snapshot simülasyonu",warning:fillPct<99.99?"İstenen emir tutarının tamamı ilk 20 kademede karşılanamıyor.":"Gerçek emir yönlendirmesi değildir; emirler değişebilir veya iptal edilebilir."};
+ const averagePrice=spent/filledBase,slippagePct=(isBuy?averagePrice/mid-1:1-averagePrice/mid)*100,fillPct=Math.max(0,Math.min(100,spent/amount*100));
+ return{ready:true,side:isBuy?"BUY":"SELL",requestedQuote:amount,filledQuote:spent,filledBase,averagePrice,midPrice:mid,slippagePct,fillPct,unfilledQuote:Math.max(0,amount-spent),levelsUsed,source:"Görünen emir defteri snapshot simülasyonu",warning:fillPct<99.99?"İstenen emir tutarının tamamı ilk 20 kademede karşılanamıyor.":"Gerçek emir yönlendirmesi değildir; emirler değişebilir veya iptal edilebilir."};
 }
 function calculateDepthChange(history=[],current,{windowMs=60000,now=Date.now()}={}){
  if(!current?.ready)return{ready:false,reason:"Güncel emir defteri yok."};
