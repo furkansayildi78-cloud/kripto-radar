@@ -30,6 +30,7 @@ function runSignalBacktest(candles=[],options={}){
  const stopAtr=clamp(optionNumber(options,"stopAtr",1.4),0.5,5);
  const targetR=clamp(optionNumber(options,"targetR",2),1,6);
  const entryMode=options.entryMode==="watch"?"watch":"strict";
+ const evaluationStartIndex=Math.max(30,Math.min(rows.length-1,Math.floor(optionNumber(options,"evaluationStartIndex",30))));
  const byTime=new Map();
  for(let i=0;i<(candles||[]).length;i++){
   const c=candles[i];if(c?.is_closed===false||closeOf(c)<=0)continue;
@@ -53,7 +54,7 @@ function runSignalBacktest(candles=[],options={}){
   trades.push({side:position.side,entryIndex:position.entryIndex,exitIndex:index,entryTime:timeOf(rows[position.entryIndex],position.entryIndex),exitTime:timeOf(rows[index],index),entry:position.entryFill,exit:exitFill,reason,quantity:position.quantity,netPnl,returnPercent:netPct,rMultiple:position.riskCash>0?netPnl/position.riskCash:0});
   position=null;updateDrawdown(equity);
  };
- for(let i=30;i<rows.length-1;i++){
+ for(let i=evaluationStartIndex;i<rows.length-1;i++){
   const prefix=rows.slice(0,i+1),signal=calculateSignal(prefix,timeframe,{historical:true}),nextOpen=openOf(rows[i+1])||closeOf(rows[i+1]);
   if(position){
    const barrier=resolveExit(rows[i],position,slip);
@@ -88,7 +89,7 @@ function runSignalBacktest(candles=[],options={}){
  const bhEntry=firstEntry*(1+slip),bhExit=lastExit*(1-slip);
  const buyHoldReturn=((bhExit*(1-fee))/(bhEntry*(1+fee))-1)*100;
  const netReturn=(equity/initialCapital-1)*100;
- return{ready:true,dataGaps:continuity.gapCount,segmentsAvailable:continuity.segmentsAvailable,sampleStart:rows[0]?.candle_open_time||null,sampleEnd:rows.at(-1)?.candle_open_time||null,timeframe,mode:(entryMode==="strict"?"Yalnız güçlü ALIM ADAYI":"ALIM ADAYI + KADEMELİ ALIM ADAYI")+(allowShort?" + SATIŞ SİNYALİ SHORT":" · SHORT kapalı"),method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; LONG/SHORT yönlü ATR stop/hedef; aynı mumda stop ve hedef birlikte görülürse stop önce; giriş/çıkış yönüne uygun kayma ve çift taraflı komisyon dahil. SHORT sonuçları kaldıraçsız yönlü fiyat simülasyonudur; gerçek marjin, borçlanma, fonlama ve likidasyon modeli değildir.",candles:rows.length,buySignals,sellSignals,skippedSignals,trades:trades.length,longTrades,shortTrades,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
+ return{ready:true,dataGaps:continuity.gapCount,segmentsAvailable:continuity.segmentsAvailable,sampleStart:rows[evaluationStartIndex]?.candle_open_time||rows[evaluationStartIndex]?.open_time||null,sampleEnd:rows.at(-1)?.candle_open_time||null,timeframe,mode:(entryMode==="strict"?"Yalnız güçlü ALIM ADAYI":"ALIM ADAYI + KADEMELİ ALIM ADAYI")+(allowShort?" + SATIŞ SİNYALİ SHORT":" · SHORT kapalı"),method:"Kapanmış mumda sinyal, sonraki mum açılışında giriş; LONG/SHORT yönlü ATR stop/hedef; aynı mumda stop ve hedef birlikte görülürse stop önce; giriş/çıkış yönüne uygun kayma ve çift taraflı komisyon dahil. SHORT sonuçları kaldıraçsız yönlü fiyat simülasyonudur; gerçek marjin, borçlanma, fonlama ve likidasyon modeli değildir.",candles:rows.length,evaluationCandles:Math.max(0,rows.length-evaluationStartIndex),evaluationStartIndex,evaluationStart:rows[evaluationStartIndex]?.candle_open_time||rows[evaluationStartIndex]?.open_time||null,buySignals,sellSignals,skippedSignals,trades:trades.length,longTrades,shortTrades,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,netReturn,maxDrawdown:maxDrawdown*100,profitFactor:grossLoss?grossWin/grossLoss:grossWin>0?null:0,expectancy:trades.length?trades.reduce((a,t)=>a+t.netPnl,0)/trades.length:0,averageWin:wins.length?grossWin/wins.length:0,averageLoss:losses.length?grossLoss/losses.length:0,buyHoldReturn,tradesDetail:trades.slice(-25),assumptions:{initialCapital,riskPercent:riskPct*100,feePercent:fee*100,slippagePercent:slip*100,stopAtr,targetR}};
 }
 function runWalkForwardBacktest(candles=[],options={}){
  const timeframe=options.timeframe||"5m";
@@ -98,7 +99,7 @@ function runWalkForwardBacktest(candles=[],options={}){
  if(rows.length<240||splitIndex<100||rows.length-splitIndex<70)return{ready:false,reason:"Ayrı eğitim ve test dönemi için en az 240 kesintisiz kapanmış mum gerekli.",candles:rows.length,train:null,validation:null};
  const train=runSignalBacktest(rows.slice(0,splitIndex),options);
  const warmupStart=Math.max(0,splitIndex-30);
- const validation=runSignalBacktest(rows.slice(warmupStart),options);
+ const validation=runSignalBacktest(rows.slice(warmupStart),{...options,evaluationStartIndex:splitIndex-warmupStart});
  if(!train.ready||!validation.ready)return{ready:false,reason:"Eğitim veya ileri dönem doğrulaması için yeterli kesintisiz mum yok.",candles:rows.length,train,validation};
  return{ready:true,timeframe,candles:rows.length,splitIndex,train,validation,validationStart:rows[splitIndex]?.candle_open_time||rows[splitIndex]?.open_time||null,validationEnd:rows.at(-1)?.candle_open_time||rows.at(-1)?.open_time||null,method:"İlk %70 dönem yalnızca geçmiş referans; son %30 dönem işlem açma/kapama performansını ölçen ileri testtir. Son test dönemine göre parametre ayarı yapılmaz; 30 mum yalnızca indikatör ısınmasıdır."};
 }
