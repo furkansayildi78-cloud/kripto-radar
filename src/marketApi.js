@@ -145,6 +145,12 @@ async function futuresContractSize(exchange,symbol,base,mid){
  throw new Error(exchange+" vadeli kontrat çarpanı desteklenmiyor.");
 }
 function numeric(v){const x=Number(v);return Number.isFinite(x)?x:0;}
+function normalizeVenuePairError(exchange,error,base,quote){
+ const message=String(error?.message||error||"");
+ const upper=message.toUpperCase();
+ if(upper.includes("NOT SUPPORTED SYMBOL")||upper.includes("INSTRUMENT ID DOES NOT EXIST")||upper.includes("INVALID_CURRENCY_PAIR")||upper.includes("INVALID CURRENCY PAIR")||upper.includes("UNKNOWN SYMBOL")||upper.includes("SYMBOL INVALID"))return exchange+" "+base+"/"+quote+" paritesi bu borsada listelenmiyor veya spot piyasada desteklenmiyor.";
+ return message||exchange+" emir defteri alınamadı.";
+}
 async function loadOrderBook(market){
  if(!market?.base_asset||!market?.quote_asset)throw new Error("Emir defteri için market kimliği eksik.");
  const base=String(market.base_asset).toUpperCase(),quote=String(market.quote_asset).toUpperCase(),exchange=market.exchangeCode,type=market.market_type;
@@ -198,7 +204,7 @@ async function loadAggregatedOrderBook(market){
  const futures=market.market_type==="futures";
  if(futures&&String(market.quote_asset).toUpperCase()!=="USDT")return{ready:false,reason:"Yalnızca USDT-margined lineer vadeli kontratlar birleştirilir.",venues:[],venueCount:0,usableVenueCount:0};
  const venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
- const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,book:await loadOrderBook({...market,exchangeCode:exchange,market_type:futures?"futures":"spot"})};}catch(error){return{exchange,book:{ready:false,reason:error?.message||String(error)}};}}));
+ const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,book:await loadOrderBook({...market,exchangeCode:exchange,market_type:futures?"futures":"spot"})};}catch(error){return{exchange,book:{ready:false,reason:normalizeVenuePairError(exchange,error,market.base_asset,market.quote_asset)}};}}));
  const result=aggregateOrderBooks(results);
  return{...result,marketType:futures?"futures":"spot",quoteAsset:futures?"USDT":market.quote_asset,contractNormalization:futures?"Base-asset quantity via verified exchange contract multiplier":"Native spot base-asset quantity"};
 }
@@ -454,7 +460,7 @@ async function exchangeLiquidityGroup(market,exchange){
 }
 async function loadAggregatedCvd(market,windowMinutes=5){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"CVD için market kimliği eksik."};
- const futures=market.market_type==="futures";
+ const futures=market.market_type==="futures",quote=String(market.quote_asset).toUpperCase();
  if(futures&&String(market.quote_asset).toUpperCase()!=="USDT")return{ready:false,reason:"CVD yalnızca USDT-margined lineer vadeli kontratlarda karşılaştırılır."};
  const key=[market.base_asset,market.quote_asset,market.market_type,windowMinutes].join("|"),old=flowCache.get(key);
  if(old&&Date.now()-old.at<10000)return old.value;
