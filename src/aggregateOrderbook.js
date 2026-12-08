@@ -12,7 +12,7 @@ function aggregateOrderBooks(results=[],{bandPct=0.5,minVenues=2,maxAgeSeconds=3
   if(!(mid>0))return{exchange:item.exchange,ready:false,reason:"Geçerli orta fiyat yok."};
   const bid=(b.bidLevelsData||[]).filter(x=>n(x.price)>=mid*(1-bandPct/100)).reduce((s,x)=>s+n(x.price)*n(x.quantity),0);
   const ask=(b.askLevelsData||[]).filter(x=>n(x.price)<=mid*(1+bandPct/100)).reduce((s,x)=>s+n(x.price)*n(x.quantity),0);
-  return{exchange:item.exchange,ready:true,fresh,ageSeconds:age,spreadPct:spread,bestBid:n(b.bestBid),bestAsk:n(b.bestAsk),bidDepth:bid,askDepth:ask,bidShare:bid+ask>0?bid/(bid+ask)*100:null,pressure:b.pressure,reason:fresh?null:age>maxAgeSeconds?"30 saniyeden eski":spread>maxSpreadPct?"Makas %0,35 üzerinde":"Güncellik teyidi yok"};
+  return{exchange:item.exchange,ready:true,fresh,ageSeconds:age,spreadPct:spread,bestBid:n(b.bestBid),bestAsk:n(b.bestAsk),timestampKind:b.timestampKind||"RECEIVED_AT",bidDepth:bid,askDepth:ask,bidShare:bid+ask>0?bid/(bid+ask)*100:null,pressure:b.pressure,reason:fresh?null:age>maxAgeSeconds?"30 saniyeden eski":spread>maxSpreadPct?"Makas %0,35 üzerinde":"Güncellik teyidi yok"};
  });
  const usable=venues.filter(v=>v.ready&&v.fresh&&v.bidDepth+v.askDepth>0);
  const bidDepth=usable.reduce((s,x)=>s+x.bidDepth,0),askDepth=usable.reduce((s,x)=>s+x.askDepth,0),total=bidDepth+askDepth;
