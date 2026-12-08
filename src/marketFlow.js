@@ -19,8 +19,12 @@ function normalizeTrades(exchange,marketType,rows=[],contractSizeBase=1){
  return out;
 }
 function aggregateCvd(venueResults=[],{maxAgeSeconds=120,windowMinutes=5,now=Date.now(),minVenues=2}={}){
+ const seenGroups=new Set();
  const venues=venueResults.map(v=>{
+  const group=v.independenceGroup||v.exchange;
+  if(seenGroups.has(group))return{exchange:v.exchange,ready:false,tradeCount:0,buyNotional:0,sellNotional:0,cvd:0,newestTradeAgeSeconds:null,reason:"Aynı işlem akışı zaten sayıldı ("+group+")."};
   const trades=(v.trades||[]).filter(t=>t.timestamp&&t.timestamp<=now&&now-t.timestamp<=windowMinutes*60000);
+  if(trades.length)seenGroups.add(group);
   const buy=trades.filter(t=>t.aggressor==="BUY").reduce((s,t)=>s+t.quoteNotional,0);
   const sell=trades.filter(t=>t.aggressor==="SELL").reduce((s,t)=>s+t.quoteNotional,0);
   const newest=trades.length?Math.max(...trades.map(t=>t.timestamp)):null;
