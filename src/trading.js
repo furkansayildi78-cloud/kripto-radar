@@ -57,7 +57,7 @@ function evaluatePriceAlerts(alerts=[],markets=[],now=Date.now()){
  let changed=false;const triggered=[];
  const next=(alerts||[]).map(alert=>{
   if(!alert.active)return alert;
-  const market=(markets||[]).find(x=>String(x.id)===String(alert.marketId)||((x.base_asset+"/"+x.quote_asset)===alert.symbol&&x.exchangeCode===alert.exchange));
+  const market=(markets||[]).find(x=>String(x.id)===String(alert.marketId)||((x.base_asset+"/"+x.quote_asset)===alert.symbol&&x.exchangeCode===alert.exchange&&(!alert.marketType||x.market_type===alert.marketType)));
   const price=n(market?.priceData?.price);
   if(!(price>0))return alert;
   if(crossedAlert(alert,price,alert.lastPrice)){
