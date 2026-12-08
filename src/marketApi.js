@@ -1,6 +1,7 @@
 const {normalizeExternalFactors}=require("./externalFactors");
 const {normalizeYahooChart,normalizeWhaleFeed,normalizeExchangeWhales,normalizeWhaleRadar,normalizeLiquidations}=require("./marketContext");
 const {calculateOrderBook}=require("./orderbook");
+const {aggregateOrderBooks}=require("./aggregateOrderbook");
 const BASE=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://bbrupxjhxouobmmfvopx.supabase.co";
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJicnVweGpoeG91b2JtbWZ2b3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NDc0MzMsImV4cCI6MjExMTAyMzQzM30.VuFJyZnH01qzWU6VRAo80RJpXwXPrf0KiUznfzqg6-M";
 const PAGE=1000;
@@ -164,6 +165,13 @@ async function loadOrderBook(market){
  // silently replacing them with the device receive time (which falsely reports age 0).
  const fetchedAt=Number.isFinite(rawTimestamp)&&rawTimestamp>1e12?rawTimestamp: Number.isFinite(rawTimestamp)&&rawTimestamp>1e9?rawTimestamp*1000:Date.now();
  return calculateOrderBook(bids,asks,fetchedAt);
+}
+async function loadAggregatedOrderBook(market){
+ if(!market?.base_asset||!market?.quote_asset)throw new Error("Çoklu emir defteri için market kimliği eksik.");
+ if(market.market_type!=="spot")return{ready:false,reason:"Çoklu borsa derinliği şu an spot marketlerde etkin. Vadeli kontrat çarpanları ve sözleşme büyüklükleri normalize edilmeden birleştirilmez.",venues:[],venueCount:0,usableVenueCount:0};
+ const venues=["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
+ const results=await Promise.all(venues.map(async exchange=>{try{return{exchange,book:await loadOrderBook({...market,exchangeCode:exchange})};}catch(error){return{exchange,book:{ready:false,reason:error?.message||String(error)}};}}));
+ return aggregateOrderBooks(results);
 }
 const candleCache=new Map();
 const candleIntervalMs={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
@@ -401,4 +409,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
