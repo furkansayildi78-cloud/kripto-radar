@@ -42,8 +42,8 @@ function summarizePortfolio(trades=[],markets=[]){
  });
  const currencies=[...new Set(items.map(x=>x.currency))];
  const totalsByCurrency=currencies.map(currency=>{
-  const group=items.filter(x=>x.currency===currency),priced=group.filter(x=>x.marketFound);
-  return{currency,totalValue:priced.reduce((a,x)=>a+x.currentValue,0),realized:group.reduce((a,x)=>a+x.realized,0),unrealized:priced.reduce((a,x)=>a+x.unrealized,0),fees:feesByCurrency[currency]||0,holdings:group.length,pricedHoldings:priced.length,unpricedHoldings:group.length-priced.length,complete:priced.length===group.length};
+  const group=items.filter(x=>x.currency===currency),open=group.filter(x=>x.quantity>1e-10),priced=open.filter(x=>x.marketFound);
+  return{currency,totalValue:priced.reduce((a,x)=>a+x.currentValue,0),realized:group.reduce((a,x)=>a+x.realized,0),unrealized:priced.reduce((a,x)=>a+x.unrealized,0),fees:feesByCurrency[currency]||0,holdings:open.length,pricedHoldings:priced.length,unpricedHoldings:open.length-priced.length,complete:priced.length===open.length};
  });
  const singleCurrency=totalsByCurrency.length===1?totalsByCurrency[0]:null;
  return{items,realized:singleCurrency?singleCurrency.realized:null,unrealized:singleCurrency?singleCurrency.unrealized:null,fees:singleCurrency?singleCurrency.fees:null,totalValue:singleCurrency?singleCurrency.totalValue:null,totalsByCurrency,realizedByCurrency,feesByCurrency,mixedQuoteCurrencies:currencies.length>1,invalidTrades,source:"Sanal portföy · manuel işlem kaydı",limitations:["TRY, USDT ve diğer kotasyonlar kur dönüşümü olmadan tek toplamda birleştirilmez.","Canlı fiyatı bulunmayan varlığın açık kâr/zararı sıfır veya tam zarar sayılmaz; ayrı gösterilir.","Bu kayıtlar gerçek borsa bakiyesi değildir ve borsaya emir göndermez."]};
