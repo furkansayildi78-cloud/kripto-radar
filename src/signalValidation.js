@@ -1,6 +1,6 @@
 const BUY_ACTIONS=new Set(["ALIM ADAYI · TEST BEKLENİYOR"]);
 const SELL_ACTIONS=new Set(["SATIŞ / RİSK AZALT","SATIŞ BASKISI"]);
-function evaluateTradeConfirmation(signal,orderBook,market,now=Date.now(),derivatives=null){
+function evaluateTradeConfirmation(signal,orderBook,market,now=Date.now(),derivatives=null,cvd=null){
  const reasons=[];
  if(!signal?.ready)reasons.push("Teknik sinyal hazır değil.");
  const side=BUY_ACTIONS.has(signal?.action)?"BUY":SELL_ACTIONS.has(signal?.action)?"SELL":null;
@@ -11,6 +11,7 @@ function evaluateTradeConfirmation(signal,orderBook,market,now=Date.now(),deriva
  if(orderBook?.ready&&(!Number.isFinite(Number(orderBook.ageSeconds))||orderBook.ageSeconds>30))reasons.push("Emir defteri 30 saniyeden eski.");
  if(orderBook?.ready&&(!Number.isFinite(Number(orderBook.spreadPct))||orderBook.spreadPct>0.35))reasons.push("Alış-satış makası %0,35 sınırının üzerinde veya geçersiz.");
  if(signal?.risk==="ÇOK YÜKSEK")reasons.push("Oynaklık riski çok yüksek.");
+ if(cvd?.ready&&Number.isFinite(Number(cvd.cvdPct))){if(side==="BUY"&&Number(cvd.cvdPct)<=-20)reasons.push("Çoklu borsa CVD güçlü agresif satış akışı gösteriyor.");if(side==="SELL"&&Number(cvd.cvdPct)>=20)reasons.push("Çoklu borsa CVD güçlü agresif alış akışı gösteriyor.");}
  if(derivatives?.ready){const derivativeAge=Date.parse(derivatives.fetchedAt||"");if(!Number.isFinite(derivativeAge)||now-derivativeAge>120000||derivativeAge-now>5000)reasons.push("Fonlama/açık pozisyon verisi güncel değil.");else{const funding=Number(derivatives.fundingRatePct),oiChange=Number(derivatives.openInterestChange5mPct);if(side==="BUY"&&Number.isFinite(funding)&&funding>=0.08)reasons.push("Fonlama aşırı pozitif; long tarafı kalabalık olabilir.");if(side==="SELL"&&Number.isFinite(funding)&&funding<=-0.08)reasons.push("Fonlama aşırı negatif; short tarafı kalabalık olabilir.");if(Number.isFinite(oiChange)&&oiChange>=20)reasons.push("Açık pozisyon 5 dakikada %20 veya daha fazla arttı; kaldıraç riski yüksek.");}}
  const volume=Number(signal?.indicators?.volumeRatio);
  if(side==="BUY"&&(!Number.isFinite(volume)||volume<1.15))reasons.push("Alım için hacim teyidi yetersiz.");
