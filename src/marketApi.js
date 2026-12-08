@@ -197,7 +197,7 @@ async function loadOrderBook(market){
  const fetchedAt=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e15?rawTimestampNum/1e6:Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e12?rawTimestampNum:Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?rawTimestampNum*1000:Date.now();
  const timestampKind=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?"EXCHANGE_TIMESTAMP":"RECEIVED_AT";
  const normalized=calculateOrderBook(bids,asks,fetchedAt,timestampKind);if(!normalized.ready)return normalized;
- return{...normalized,marketType:type,quoteAsset:futures?"USDT":quote,contractSizeBase:futures?raw.contractSizeBase:null,sourceRoute,independenceGroup:exchange==="BINANCE"||(exchange==="BINANCE_TR"&&sourceRoute==="MAIN")?"BINANCE_GLOBAL":exchange};
+ return{...normalized,marketType:type,quoteAsset:futures?"USDT":quote,contractSizeBase:futures?raw.contractSizeBase:null,sourceRoute,independenceGroup:exchange==="BINANCE"?"BINANCE_GLOBAL":exchange};
 }
 async function loadAggregatedOrderBook(market){
  if(!market?.base_asset||!market?.quote_asset)throw new Error("Çoklu emir defteri için market kimliği eksik.");
@@ -452,11 +452,7 @@ async function loadVenueTrades(market,exchange){
  return normalizeTrades(exchange,market.market_type,rows,contractSize);
 }
 async function exchangeLiquidityGroup(market,exchange){
- if(exchange==="BINANCE")return"BINANCE_GLOBAL";
- if(exchange==="BINANCE_TR"&&market.market_type==="spot"){
-  try{const types=await getBinanceTrSymbolTypes(),kind=types.get(String(market.base_asset).toUpperCase()+"/"+String(market.quote_asset).toUpperCase());if(Number(kind)===1)return"BINANCE_GLOBAL";}catch{}
- }
- return exchange;
+ return exchange==="BINANCE"?"BINANCE_GLOBAL":exchange;
 }
 async function loadAggregatedCvd(market,windowMinutes=5){
  if(!market?.base_asset||!market?.quote_asset)return{ready:false,reason:"CVD için market kimliği eksik."};
