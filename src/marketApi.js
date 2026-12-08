@@ -342,6 +342,27 @@ async function loadCandles(market,timeframe="5m",limit=500){
 let externalCache={at:0,value:null},externalFlight=null;
 let listingsCache={at:0,value:[]},listingsFlight=null;
 function cleanRssText(value){const dq=String.fromCharCode(34),sq=String.fromCharCode(39);return String(value||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,dq).replace(/&apos;/g,sq).trim();}
+const coinNewsCache=new Map();
+async function loadCoinNews(market){
+ const coin=String(market?.base_asset||"").toUpperCase();if(!coin)return{ready:false,reason:"Haber için coin sembolü eksik.",items:[]};
+ const cached=coinNewsCache.get(coin);if(cached&&Date.now()-cached.at<5*60*1000)return cached.value;
+ const feeds=[{source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/"},{source:"Cointelegraph",url:"https://cointelegraph.com/rss"}];
+ const settled=await Promise.allSettled(feeds.map(x=>rawText(x.url)));
+ const items=[],errors=[];
+ settled.forEach((r,index)=>{
+  if(r.status!=="fulfilled"){errors.push({source:feeds[index].source,error:String(r.reason?.message||r.reason)});return;}
+  const xml=String(r.value||"");
+  for(const match of xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)){
+   const block=match[1],title=cleanRssText(block.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]),description=cleanRssText(block.match(/<description[^>]*>([\\s\\S]*?)<\\/description>/i)?.[1]),link=cleanRssText(block.match(/<link[^>]*>([\\s\\S]*?)<\\/link>/i)?.[1]),pub=cleanRssText(block.match(/<pubDate[^>]*>([\\s\\S]*?)<\\/pubDate>/i)?.[1]);
+   const hay=(title+" "+description).toUpperCase();
+   if(!new RegExp("(^|[^A-Z0-9])"+coin+"([^A-Z0-9]|$)","i").test(hay))continue;
+   const publishedAt=Date.parse(pub);items.push({title,description:description.slice(0,420),url:link||null,publishedAt:Number.isFinite(publishedAt)?new Date(publishedAt).toISOString():null,source:feeds[index].source,coin});
+  }
+ });
+ items.sort((a,b)=>Date.parse(b.publishedAt||0)-Date.parse(a.publishedAt||0));
+ const value={ready:items.length>0,coin,count:items.length,items:items.slice(0,12),fetchedAt:new Date().toISOString(),errors,sources:feeds.map(x=>x.source),reason:items.length?null:"Kaynaklarda bu coin sembolüyle eşleşen haber bulunamadı.",limitations:["RSS başlık ve açıklamasında coin sembolü aranır; kısa veya ortak semboller yanlış eşleşebilir.","Haber duygu skoru otomatik yatırım tavsiyesi değildir; içerik ve kaynak ayrıca okunmalıdır.","RSS kapsamı tüm haber sitelerini veya sosyal medyayı içermez."]};
+ coinNewsCache.set(coin,{at:Date.now(),value});return value;
+}
 async function loadGlobalContext(){
  if(externalCache.value&&Date.now()-externalCache.at<5*60*1000)return externalCache.value;
  if(externalFlight)return externalFlight;
@@ -476,4 +497,4 @@ async function loadDerivativesContext(market){
  }catch(e){return{ready:false,reason:e.message,source:"Binance USDT-M public futures"};}
 }
 async function loadHealth(){return lastLiveHealth;}
-module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadAggregatedCvd,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
+module.exports={binanceTrKlineCandidates,extractBinanceTrCandles,cleanRssText,loadMarkets,loadCandles,loadHealth,loadOrderBook,loadAggregatedOrderBook,loadAggregatedCvd,loadCoinNews,loadGlobalContext,loadNewListings,loadWhaleActivity,loadWhaleRadar,loadMarketLiquidations,loadDerivativesContext,sameTickerSnapshot,tickerMap,buildLiveCatalog,normalizeCandles};
