@@ -13,7 +13,7 @@ function normalizeTrades(exchange,marketType,rows=[],contractSizeBase=1){
   const multiplier=marketType==="futures"?n(contractSizeBase):1;
   if(marketType==="futures"&&!(multiplier>0))continue;
   const baseQty=qty*multiplier,quoteNotional=price*baseQty;
-  const timestamp=time>1e12?time:time>1e9?time*1000:0;
+  const timestamp=time>1e15?time/1e6:time>1e12?time:time>1e9?time*1000:0;
   out.push({exchange,price,baseQty,quoteNotional,aggressor:buyerIsMaker?"SELL":"BUY",timestamp:timestamp||null,rawQuantity:qty,contractSizeBase:multiplier});
  }
  return out;
