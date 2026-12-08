@@ -74,3 +74,5 @@ test("profile supports sharing a validated backup and restoring it to local stor
 test("profile does not claim automatic cloud sync or real exchange account linking is active",()=>{assert.ok(source.includes("Otomatik bulut senkronizasyonu, gerçek borsa bakiyesi ve üretken AI bağlantısı henüz etkin değil."));});
 
 test("portfolio UI does not show zero open PnL when all live prices are missing",()=>{assert.ok(source.includes('t.pricedHoldings>0?fmt(t.totalValue)+" "+t.currency:"Fiyat bekleniyor"'));assert.ok(source.includes("Açık kâr / zarar: — (canlı fiyat yok)"));});
+
+test("price alerts store spot or futures identity at creation",()=>{assert.ok(source.includes("marketType:selected.market_type"));});
