@@ -188,7 +188,7 @@ async function loadOrderBook(market){
  }else throw new Error("Bu borsa için spot emir defteri desteklenmiyor.");
  const bids=raw?.bids??raw?.b??[],asks=raw?.asks??raw?.a??[];
  const timestamp=rawTimestamp??raw?.timestamp??raw?.time??raw?.ts,rawTimestampNum=Number(timestamp);
- const fetchedAt=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e12?rawTimestampNum:Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?rawTimestampNum*1000:Date.now();
+ const fetchedAt=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e15?rawTimestampNum/1e6:Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e12?rawTimestampNum:Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?rawTimestampNum*1000:Date.now();
  const timestampKind=Number.isFinite(rawTimestampNum)&&rawTimestampNum>1e9?"EXCHANGE_TIMESTAMP":"RECEIVED_AT";
  const normalized=calculateOrderBook(bids,asks,fetchedAt,timestampKind);if(!normalized.ready)return normalized;
  return{...normalized,marketType:type,quoteAsset:futures?"USDT":quote,contractSizeBase:futures?raw.contractSizeBase:null,sourceRoute,independenceGroup:exchange==="BINANCE"||(exchange==="BINANCE_TR"&&sourceRoute==="MAIN")?"BINANCE_GLOBAL":exchange};
