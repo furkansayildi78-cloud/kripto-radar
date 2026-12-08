@@ -465,15 +465,16 @@ async function loadWhaleActivity(market){
   try{const payload=await json("https://coinlobster.com/api/public/onchain-whales");onchain=normalizeWhaleFeed(payload,coin);onchainWhaleCache.set(cacheKey,{at:Date.now(),value:onchain});}
   catch(e){onchain={ready:false,reason:"On-chain balina kaynağına erişilemedi: "+e.message,source:"CoinLobster"};}
  }
- let exchangeFlow={ready:false,reason:"Seçili borsada toplu işlem akışı desteklenmiyor."};const publicCached=publicWhaleCache.get(cacheKey);let exchangeWhales=publicCached&&Date.now()-publicCached.at<5*60*1000?publicCached.value:null;if(!exchangeWhales){try{const payload=await json("https://coinlobster.com/api/public/crypto-whales");exchangeWhales=normalizeExchangeWhales(payload,coin);publicWhaleCache.set(cacheKey,{at:Date.now(),value:exchangeWhales});}catch(e){exchangeWhales={ready:false,reason:"Genel borsa balina akışı alınamadı: "+e.message};}}
- if(market.market_type==="spot"&&["BINANCE","BINANCE_TR"].includes(market.exchangeCode)){
-  const symbol=coin+String(market.quote_asset).toUpperCase(),host=market.exchangeCode==="BINANCE_TR"?"https://api.binance.me":"https://data-api.binance.vision";
-  try{
-   const trades=await json(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(symbol)+"&limit=1000"),threshold=market.quote_asset==="TRY"?1000000:100000;
-   const large=(trades||[]).map(t=>({price:Number(t.p),quantity:Number(t.q),quoteValue:Number(t.p)*Number(t.q),time:Number(t.T),buyerIsMaker:!!t.m})).filter(t=>Number.isFinite(t.quoteValue)&&t.quoteValue>=threshold).sort((a,b)=>b.time-a.time).slice(0,30);
-   exchangeFlow={ready:true,source:market.exchangeCode+" public aggregated trades",symbol,threshold,quote:market.quote_asset,count:large.length,largeTrades:large,buyNotional:large.filter(x=>!x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),sellNotional:large.filter(x=>x.buyerIsMaker).reduce((a,x)=>a+x.quoteValue,0),limitations:["Bu kayıtlar gerçekleşmiş büyük borsa işlemleridir; zincir üstü cüzdan/kimlik değildir.","Son 1000 toplu işlem taranır; eşik kotasyon para birimindedir."]};
-  }catch(e){exchangeFlow={ready:false,reason:"Büyük borsa işlemleri alınamadı: "+e.message};}
- }
+ let exchangeFlow={ready:false,reason:"Çoklu borsa işlem akışı bekleniyor."};
+ try{
+  const futures=market.market_type==="futures",venues=futures?["BINANCE","BYBIT","OKX","KUCOIN","GATEIO"]:["BINANCE","BINANCE_TR","BYBIT","OKX","KUCOIN","GATEIO"];
+  const settled=await Promise.all(venues.map(async exchange=>{try{return{exchange,trades:await loadVenueTrades(market,exchange),error:null};}catch(e){return{exchange,trades:[],error:e?.message||String(e)};}}));
+  const threshold=market.quote_asset==="TRY"?1000000:100000,all=settled.flatMap(x=>x.trades.map(t=>({...t,exchange:x.exchange})));
+  const large=all.filter(t=>t.quoteNotional>=threshold).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0)).slice(0,60);
+  const usable=settled.filter(x=>x.trades.length>0);
+  exchangeFlow={ready:usable.length>0,source:"Multi-exchange public trades",marketType:futures?"USDT-M futures":"spot",quote:futures?"USDT":market.quote_asset,threshold,venueCount:venues.length,usableVenueCount:usable.length,count:large.length,largeTrades:large,buyNotional:large.filter(x=>x.aggressor==="BUY").reduce((a,x)=>a+x.quoteNotional,0),sellNotional:large.filter(x=>x.aggressor==="SELL").reduce((a,x)=>a+x.quoteNotional,0),venues:settled.map(x=>({exchange:x.exchange,tradeCount:x.trades.length,ready:x.trades.length>0,reason:x.error})),limitations:["Büyük işlem eşiği seçilen kotasyon para birimindedir; TRY ve USDT tutarları birbirine eklenmez.","Futures kontrat miktarları doğrulanmış çarpanlarla base coin'e çevrilir.","Gerçekleşmiş işlemler borsa hesabını/cüzdan sahibini göstermez; balina kimliği tespit edilmez."]};
+ }catch(e){exchangeFlow={ready:false,reason:"Çoklu borsa işlem akışı alınamadı: "+e.message};}
+
  return{ready:!!(onchain?.count||exchangeFlow?.ready||exchangeWhales?.count),coin,onchain,exchangeWhales,exchangeFlow,source:"CoinLobster on-chain + seçili borsanın işlem akışı",limitations:["On-chain DEX swap verisi yalnızca Ethereum, Base ve Arbitrum kapsar; diğer ağlarda veri yoktur.","Borsaya transfer tek başına alım/satım kararı değildir; cüzdan kimliği ve işlem amacı kesin kabul edilmez.","Ücretsiz CoinLobster akışı gecikmeli/sınırlı olabilir; verinin zamanı ekranda ayrıca gösterilmelidir."]};
 }
 const derivativesCache=new Map();
