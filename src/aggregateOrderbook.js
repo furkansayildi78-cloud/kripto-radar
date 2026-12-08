@@ -3,11 +3,11 @@ function aggregateOrderBooks(results=[],{bandPct=0.5,minVenues=2,maxAgeSeconds=3
  const seenGroups=new Set();
  const venues=(results||[]).map(item=>{
   const b=item?.book||{},group=b.independenceGroup||item.exchange;
-  if(b.ready&&seenGroups.has(group))return{exchange:item.exchange,ready:false,reason:"Aynı emir havuzu zaten sayıldı ("+group+"); derinlik iki kez eklenmedi."};
-  if(b.ready)seenGroups.add(group);
-  const age=Number(b.ageSeconds),spread=Number(b.spreadPct);
-  const fresh=b.ready&&Number.isFinite(age)&&age>=0&&age<=maxAgeSeconds&&Number.isFinite(spread)&&spread>=0&&spread<=maxSpreadPct;
   if(!b.ready)return{exchange:item.exchange,ready:false,reason:b.reason||"Emir defteri alınamadı."};
+  const age=Number(b.ageSeconds),spread=Number(b.spreadPct);
+  const fresh=Number.isFinite(age)&&age>=0&&age<=maxAgeSeconds&&Number.isFinite(spread)&&spread>=0&&spread<=maxSpreadPct;
+  if(fresh&&seenGroups.has(group))return{exchange:item.exchange,ready:false,reason:"Aynı emir havuzu zaten sayıldı ("+group+"); derinlik iki kez eklenmedi."};
+  if(fresh)seenGroups.add(group);
   const mid=(n(b.bestBid)+n(b.bestAsk))/2;
   if(!(mid>0))return{exchange:item.exchange,ready:false,reason:"Geçerli orta fiyat yok."};
   const bid=(b.bidLevelsData||[]).filter(x=>n(x.price)>=mid*(1-bandPct/100)).reduce((s,x)=>s+n(x.price)*n(x.quantity),0);
