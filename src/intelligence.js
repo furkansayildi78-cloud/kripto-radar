@@ -3,7 +3,7 @@ const n=v=>Number.isFinite(Number(v))?Number(v):0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const close=x=>n(x.close_price??x.close??x.c),high=x=>n(x.high_price??x.high??x.h??close(x)),low=x=>n(x.low_price??x.low??x.l??close(x)),volume=x=>n(x.quote_volume??x.volume);
 function ema(values,period){if(!values.length)return[];const k=2/(period+1),out=[values[0]];for(let i=1;i<values.length;i++)out.push(values[i]*k+out[i-1]*(1-k));return out;}
-function rsi(values,period=14){if(values.length<period+1)return null;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];if(d>0)gain+=d;else loss-=d;}let avgGain=gain/period,avgLoss=loss/period;for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];avgGain=(avgGain*(period-1)+Math.max(0,d))/period;avgLoss=(avgLoss*(period-1)+Math.max(0,-d))/period;}return avgLoss===0?(avgGain===0?50:100):100-100/(1+avgGain/avgLoss);}
+const {rsi}=require("./signals");
 const TIMEFRAME_MS={"1m":60000,"5m":300000,"10m":600000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000};
 function analyzeMarket(candles=[],market={},timeframe="5m"){
  const continuity=latestContinuousCandles(candles,timeframe);
@@ -71,7 +71,7 @@ function analyzeMarket(candles=[],market={},timeframe="5m"){
  if(volumeRatio===null||volumeRatio<1)confirmationReasons.push("Hacim, 30 mum ortalamasının altında.");
  if(nearResistance)confirmationReasons.push("Fiyat direnç bölgesine yakın.");
  if(rewardRisk<1.3)confirmationReasons.push("İlk hedefe göre risk/getiri 1,3x altında.");
- const limitations=[buyRatio===null?"Mum verisinde taker-buy/taker-sell ayrımı yok; gerçek alıcı-satıcı emir akışı ölçülemiyor.":"Borsa mumunda taker-buy verisi bulundu; bu yine de tam emir defteri akışı değildir.","Emir defteri tek anlık görüntüdür; iptal edilebilir emirleri ve spoofing riskini gösterir.","Hedefler ATR ve son 30 mumun destek/direncine göre senaryodur; olasılık veya garanti değildir."];
+ const limitations=[buyRatio===null?"Mum verisinde taker-buy/taker-sell ayrımı yok; gerçek alıcı-satıcı emir akışı ölçülemiyor.":"Borsa mumunda taker-buy verisi bulundu; bu yine de tam emir defteri akışı değildir.","Emir defteri tek anlık görüntüdür; iptal edilebilir emirleri ve spoofing riskini gösterir.","Balina/on-chain ve haber akışı sinyale dahil edilmez; dış etken teyidi ayrıca incelenmelidir.","Hedefler ATR ve son 30 mumun destek/direncine göre senaryodur; olasılık veya garanti değildir."];
  return{ready:true,status,side,orderBookShare,orderBookPressure:orderBook?.pressure||"EMİR DEFTERİ TEYİDİ YOK",orderBookAgeSeconds:rawBook?.ageSeconds??null,orderBookFresh:bookFresh,scoreBreakdown:factors,confirmationReasons,reason:"EMA, RSI, MACD, ATR, hacim oranı, mum kapanış konumu, destek/direnç ve güncel emir defteri birlikte değerlendirildi.",price,entryLow,entryHigh,stop,target1,target2,support,resistance,upsideTarget1,upsideTarget2,downsideTarget1,downsideTarget2,longStop,shortStop,atr,atrPct,volumeRatio,buyRatio,buyPressure:closeLocation,confidence:score,rewardRisk,risks,source:"Canlı ticker + doğrulanmış kapanmış borsa mumları + güncel emir defteri",limitations,dataGaps:continuity.gapCount,continuousCandles:rows.length,timeframe};
 }
 module.exports={analyzeMarket};
